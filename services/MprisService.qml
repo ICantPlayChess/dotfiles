@@ -27,38 +27,27 @@ Singleton {
     // a player per tab, so picking blindly would happily show a paused YouTube
     // tab while Spotify is the thing making noise.
 
-    function isYtm(p) {
-        if (!p)
-            return false;
-
-        const id = String(p.identity || "").toLowerCase();
-        const desktop = String(p.desktopEntry || "").toLowerCase();
-        const dbus = String(p.dbusName || "").toLowerCase();
-
-        return id.indexOf("ytm") !== -1 || desktop.indexOf("ytm") !== -1 || dbus.indexOf("ytm") !== -1;
-    }
-
     readonly property var active: {
         const list = root.players;
 
         for (let i = 0; i < list.length; i++) {
             const p = list[i];
 
-            if (root.isYtm(p) && p.playbackState === MprisPlaybackState.Playing)
+            if (p && p.playbackState === MprisPlaybackState.Playing)
                 return p;
         }
 
         for (let i = 0; i < list.length; i++) {
             const p = list[i];
 
-            if (root.isYtm(p) && String(p.trackTitle || "") !== "")
+            if (p && String(p.trackTitle || "") !== "")
                 return p;
         }
 
         for (let i = 0; i < list.length; i++) {
             const p = list[i];
 
-            if (root.isYtm(p))
+            if (p)
                 return p;
         }
 

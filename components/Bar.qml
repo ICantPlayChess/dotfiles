@@ -218,7 +218,7 @@ PanelWindow {
         }
     }
 
-    // Track-change banner (ytm-rs only)
+    // Track-change banner
 
     property bool trackInitialized: false
     property string lastTrackKey: ""
@@ -607,7 +607,7 @@ PanelWindow {
             }
         }
 
-        // HOVER MEDIA DRAWER (ytm-rs)
+        // HOVER MEDIA DRAWER
 
         Item {
             id: mediaDrawer
@@ -702,7 +702,7 @@ PanelWindow {
 
                     Text {
                         Layout.fillWidth: true
-                        text: Services.MprisService.artist !== "" ? Services.MprisService.artist : "ytm-rs"
+                        text: Services.MprisService.artist !== "" ? Services.MprisService.artist : (Services.MprisService.identity !== "" ? Services.MprisService.identity : "Media")
                         color: Core.Theme.textSecondary
                         font.family: Core.Theme.fontFamily
                         font.pixelSize: Core.Theme.fontSizeSmall + 1
