@@ -1,0 +1,10 @@
+.DS_Store
+*.log
+__pycache__/
+*.pyc
+.cache/
+*.swp
+*.swo
+*~
+launcher-usage.json
+current-wallpaper
