@@ -92,19 +92,35 @@ def update_fastfetch(primary: str, secondary: str) -> None:
     if not isinstance(logo, dict):
         logo = {}
         data["logo"] = logo
-    logo_type = str(logo.get("type", "")).strip().lower()
-    if logo_type not in IMAGE_LOGO_TYPES:
-        logo_file = HOME / ".config" / "fastfetch" / "logo.txt"
-        if logo_file.is_file() and "source" not in logo:
-            logo.setdefault("type", "file")
-            logo.setdefault("source", "~/.config/fastfetch/logo.txt")
-            logo.setdefault("padding", {"top": 1, "right": 3})
-        logo_color = logo.setdefault("color", {})
-        if not isinstance(logo_color, dict):
-            logo_color = {}
-            logo["color"] = logo_color
-        logo_color["1"] = primary
-        logo_color["2"] = secondary
+    cat_png = HOME / ".config" / "fastfetch" / "logo.png"
+    cat_gif = HOME / ".config" / "fastfetch" / "logo.gif"
+    cat_img = cat_png if cat_png.is_file() else (cat_gif if cat_gif.is_file() else None)
+
+    if cat_img is not None:
+        data["logo"] = {
+            "type": "kitty",
+            "source": str(cat_img),
+            "width": 26,
+            "padding": {
+                "top": 1,
+                "left": 2,
+                "right": 3,
+            },
+        }
+    else:
+        logo_type = str(logo.get("type", "")).strip().lower()
+        if logo_type not in IMAGE_LOGO_TYPES:
+            logo_file = HOME / ".config" / "fastfetch" / "logo.txt"
+            if logo_file.is_file() and "source" not in logo:
+                logo.setdefault("type", "file")
+                logo.setdefault("source", "~/.config/fastfetch/logo.txt")
+                logo.setdefault("padding", {"top": 1, "right": 3})
+            logo_color = logo.setdefault("color", {})
+            if not isinstance(logo_color, dict):
+                logo_color = {}
+                logo["color"] = logo_color
+            logo_color["1"] = primary
+            logo_color["2"] = secondary
 
     display = data.setdefault("display", {})
     if not isinstance(display, dict):
