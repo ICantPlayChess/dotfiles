@@ -19,6 +19,7 @@ DEFAULT_THEME_FILE = SUNFLOWER_DIR / "default-theme"
 FASTFETCH_CONFIG = HOME / ".config" / "fastfetch" / "config.jsonc"
 NVIM_THEME_LUA = HOME / ".config" / "nvim" / "lua" / "theme_sync.lua"
 EWW_THEME_SCSS = HOME / ".config" / "eww" / "theme.scss"
+CAVA_CONFIG = HOME / ".config" / "cava" / "config"
 
 
 def strip_jsonc_comments(raw: str) -> str:
@@ -350,6 +351,64 @@ def reload_eww() -> None:
         )
 
 
+def update_cava(colors: dict) -> None:
+    CAVA_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    if CAVA_CONFIG.is_symlink() and not CAVA_CONFIG.exists():
+        CAVA_CONFIG.unlink()
+
+    primary = colors.get("accent", "#5b8def")
+    hover = colors.get("accentHover") or primary
+    secondary = colors.get("accentActive") or colors.get("info") or primary
+    highlight = lighten_hex(secondary, 0.30)
+
+    color_block = (
+        "[color]\n"
+        "background = 'default'\n"
+        "gradient = 1\n"
+        "gradient_count = 4\n"
+        f"gradient_color_1 = '{primary}'\n"
+        f"gradient_color_2 = '{hover}'\n"
+        f"gradient_color_3 = '{secondary}'\n"
+        f"gradient_color_4 = '{highlight}'\n"
+    )
+
+    if CAVA_CONFIG.is_file():
+        raw = CAVA_CONFIG.read_text(encoding="utf-8")
+        section_re = re.compile(r"(?ms)^\[color\]\s*\n.*?(?=^\[|\Z)")
+        if section_re.search(raw):
+            updated = section_re.sub(color_block.rstrip("\n") + "\n", raw, count=1)
+        else:
+            sep = "" if (not raw or raw.endswith("\n\n")) else ("\n" if raw.endswith("\n") else "\n\n")
+            updated = raw + sep + color_block
+    else:
+        updated = (
+            "[general]\n"
+            "framerate = 60\n"
+            "bars = 0\n"
+            "\n"
+            "[input]\n"
+            "method = pipewire\n"
+            "source = auto\n"
+            "\n"
+            "[output]\n"
+            "method = ncurses\n"
+            "\n"
+            "[smoothing]\n"
+            "monstercat = 1\n"
+            "waves = 0\n"
+            "\n"
+            + color_block
+        )
+
+    CAVA_CONFIG.write_text(updated, encoding="utf-8")
+
+
+def signal_cava() -> None:
+    if os.name != "posix":
+        return
+    subprocess.run(["pkill", "-USR1", "-x", "cava"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def signal_nvim() -> None:
     if os.name != "posix":
         return
@@ -368,7 +427,9 @@ def main() -> int:
     update_fastfetch(primary, secondary)
     write_nvim_theme(theme_id, colors)
     write_eww_theme(theme_id, colors)
+    update_cava(colors)
     signal_nvim()
+    signal_cava()
     reload_eww()
     return 0
 
