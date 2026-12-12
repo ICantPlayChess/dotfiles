@@ -24,6 +24,7 @@ Item {
 
     signal headerActionTriggered
     signal accepted
+    signal copyRequested
     signal previewSelection
     signal didOpen
     signal didClose
@@ -418,7 +419,10 @@ Item {
                     }
 
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                        root.accepted();
+                        if (event.modifiers & Qt.ShiftModifier)
+                            root.copyRequested();
+                        else
+                            root.accepted();
                         event.accepted = true;
                         return;
                     }

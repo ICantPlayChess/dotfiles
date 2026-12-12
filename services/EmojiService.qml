@@ -46,7 +46,19 @@ QtObject {
                 if (!item)
                     continue;
 
-                item.haystack = (String(item.name || "") + " " + String(item.group || "") + " " + String(item.subgroup || "")).toLowerCase();
+                const nameLower = String(item.name || "").toLowerCase();
+                const aliases = Array.isArray(item.aliases) ? item.aliases : [];
+                const aliasesLower = [];
+
+                for (let j = 0; j < aliases.length; j++) {
+                    const a = String(aliases[j] || "").trim().toLowerCase();
+                    if (a.length > 0)
+                        aliasesLower.push(a);
+                }
+
+                item.nameLower = nameLower;
+                item.aliasesLower = aliasesLower;
+                item.haystack = (nameLower + " " + aliasesLower.join(" ") + " " + String(item.group || "") + " " + String(item.subgroup || "")).toLowerCase();
             }
 
             root.items = data;
@@ -61,12 +73,23 @@ QtObject {
 
     function search(query) {
         const source = root.items || [];
-        const q = String(query || "").trim().toLowerCase();
+        let q = String(query || "").trim().toLowerCase();
 
         if (q === "")
             return source;
 
-        const out = [];
+        if (q.length > 1 && q.charAt(0) === ":")
+            q = q.slice(1);
+        if (q.length > 1 && q.charAt(q.length - 1) === ":")
+            q = q.slice(0, -1);
+
+        if (q === "")
+            return source;
+
+        const exactMatches = [];
+        const prefixMatches = [];
+        const nameAliasMatches = [];
+        const otherMatches = [];
 
         for (let i = 0; i < source.length; i++) {
             const item = source[i];
@@ -74,23 +97,42 @@ QtObject {
             if (!item)
                 continue;
 
-            // haystack is name + group + subgroup, precomputed in load(). The
-            // glyph is checked separately so pasting an emoji still finds it.
-            if (item.haystack !== undefined) {
-                if (item.haystack.indexOf(q) !== -1 || String(item.emoji || "").indexOf(q) !== -1)
-                    out.push(item);
+            const nameLower = item.nameLower !== undefined ? item.nameLower : String(item.name || "").toLowerCase();
+            const aliases = item.aliasesLower || [];
 
-                continue;
+            let bestRank = 99;
+
+            if (nameLower === q)
+                bestRank = 0;
+            else if (nameLower.indexOf(q) === 0)
+                bestRank = 1;
+            else if (nameLower.indexOf(q) !== -1)
+                bestRank = 2;
+
+            for (let j = 0; j < aliases.length; j++) {
+                const a = aliases[j];
+                if (a === q) {
+                    bestRank = 0;
+                    break;
+                } else if (a.indexOf(q) === 0 && bestRank > 1) {
+                    bestRank = 1;
+                } else if (a.indexOf(q) !== -1 && bestRank > 2) {
+                    bestRank = 2;
+                }
             }
 
-            // Fallback for an entry that predates the index.
-            const name = String(item.name || "").toLowerCase();
-
-            if (name.indexOf(q) !== -1 || String(item.emoji || "").indexOf(q) !== -1)
-                out.push(item);
+            if (bestRank === 0) {
+                exactMatches.push(item);
+            } else if (bestRank === 1) {
+                prefixMatches.push(item);
+            } else if (bestRank === 2) {
+                nameAliasMatches.push(item);
+            } else if ((item.haystack !== undefined && item.haystack.indexOf(q) !== -1) || String(item.emoji || "").indexOf(q) !== -1) {
+                otherMatches.push(item);
+            }
         }
 
-        return out;
+        return exactMatches.concat(prefixMatches, nameAliasMatches, otherMatches);
     }
 
     Component.onCompleted: {

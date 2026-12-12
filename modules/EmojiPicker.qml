@@ -30,11 +30,17 @@ Components.LauncherView {
 
     counterText: picker.query.length === 0 ? picker.results.length + " emoji" : picker.results.length + " matches"
 
+    property string pendingEmoji: ""
+
     onAccepted: {
-        insertSelected();
+        insertSelected(false);
     }
 
-    function insertSelected() {
+    onCopyRequested: {
+        insertSelected(true);
+    }
+
+    function insertSelected(copyOnly) {
         if (results.length === 0)
             return;
 
@@ -45,9 +51,14 @@ Components.LauncherView {
 
         picker.dismiss();
 
-        copyProcess.command = ["wl-copy", "--", item.emoji];
+        if (copyOnly === true) {
+            copyProcess.command = ["wl-copy", "--", item.emoji];
+            copyProcess.running = true;
+            return;
+        }
 
-        copyProcess.running = true;
+        picker.pendingEmoji = item.emoji;
+        typeTimer.restart();
     }
 
     IpcHandler {
@@ -70,6 +81,37 @@ Components.LauncherView {
         id: copyProcess
 
         command: []
+    }
+
+    Process {
+        id: typeProcess
+
+        command: []
+    }
+
+    Timer {
+        id: typeTimer
+
+        interval: 100
+        repeat: false
+
+        onTriggered: {
+            if (picker.pendingEmoji === "")
+                return;
+
+            const script = 'emoji="$1"; ' +
+                'is_xwayland=$(hyprctl activewindow -j 2>/dev/null | grep -c \'"xwayland": true\' || true); ' +
+                'if [ "$is_xwayland" -eq 0 ] && wtype -- "$emoji" 2>/dev/null; then exit 0; fi; ' +
+                'prev=$(wl-paste -n 2>/dev/null || true); ' +
+                'printf "%s" "$emoji" | wl-copy; ' +
+                'wtype -M ctrl v -m ctrl; ' +
+                'sleep 0.08; ' +
+                'if [ -n "$prev" ]; then printf "%s" "$prev" | wl-copy; else wl-copy --clear 2>/dev/null || true; fi';
+
+            typeProcess.command = ["sh", "-c", script, "sh", picker.pendingEmoji];
+            typeProcess.running = true;
+            picker.pendingEmoji = "";
+        }
     }
 
     contentComponent: Component {
@@ -177,12 +219,14 @@ Components.LauncherView {
                     MouseArea {
                         anchors.fill: parent
 
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
 
-                        onClicked: {
+                        onClicked: function (mouse) {
                             picker.selectedIndex = cell.index;
 
-                            picker.insertSelected();
+                            const copyOnly = (mouse.button === Qt.RightButton) || ((mouse.modifiers & Qt.ShiftModifier) !== 0);
+                            picker.insertSelected(copyOnly);
                         }
                     }
                 }
