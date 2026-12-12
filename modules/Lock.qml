@@ -1143,7 +1143,7 @@ Scope {
                 anchors.leftMargin: 28
                 anchors.right: parent.right
                 anchors.rightMargin: surface.audioActive ? 28 : 96
-                height: 68
+                height: 124
                 z: 1
                 opacity: 0.75
 
@@ -1171,7 +1171,7 @@ Scope {
                             Rectangle {
                                 anchors.bottom: parent.bottom
                                 width: parent.width
-                                height: Math.max(3, Math.round(parent.level * parent.height))
+                                height: Math.max(5, Math.round(parent.level * parent.height))
                                 radius: 2
 
                                 gradient: Gradient {
@@ -1195,7 +1195,7 @@ Scope {
             Item {
                 id: powerPill
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: surface.audioActive ? 94 : 28
+                anchors.bottomMargin: surface.audioActive ? 150 : 28
                 anchors.right: parent.right
                 anchors.rightMargin: 28
                 height: 46
