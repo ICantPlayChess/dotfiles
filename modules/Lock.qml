@@ -111,18 +111,9 @@ Scope {
         "⠛⠒⠛⠉⠉⠀⠀⠀⣴⠟⢃⡴⠛⠋⠀\n" +
         "⠀⠀⠀ ⠀⠀⠀⠀⠛⠛⠋⠁"
 
-    FileView {
-        id: bootLockFlag
-        path: "/tmp/.qs-boot-lock"
-        blockLoading: true
-        printErrors: false
-    }
-
     Component.onCompleted: {
-        if (Quickshell.env("QS_START_LOCKED") === "1" || bootLockFlag.loaded) {
-            Quickshell.execDetached(["rm", "-f", "/tmp/.qs-boot-lock"]);
+        if (Quickshell.env("QS_START_LOCKED") === "1")
             root.lock();
-        }
     }
 
     function lock(): void {
