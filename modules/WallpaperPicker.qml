@@ -16,6 +16,7 @@ Components.LauncherView {
 
     cardWidth: 780
     horizontalMode: true
+    boundaryWrap: true
     carouselHeight: 210
     contentMargins: 16
     columns: 1
@@ -83,11 +84,12 @@ Components.LauncherView {
             spacing: 10
             clip: true
             interactive: false
+            boundsBehavior: Flickable.StopAtBounds
 
             highlightRangeMode: ListView.StrictlyEnforceRange
             preferredHighlightBegin: Math.max(0, Math.round((width - carousel.itemWidth) / 2))
             preferredHighlightEnd: Math.max(carousel.itemWidth, Math.round((width + carousel.itemWidth) / 2))
-            highlightMoveDuration: 240
+            highlightMoveDuration: 280
             highlightMoveVelocity: -1
 
             Component.onCompleted: launcher.registerView(carousel)

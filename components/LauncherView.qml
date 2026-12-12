@@ -74,6 +74,7 @@ Item {
 
     property int columns: 1
     property bool horizontalMode: false
+    property bool boundaryWrap: false
     property int carouselHeight: 220
     property int selectedIndex: 0
     property Component contentComponent: null
@@ -100,8 +101,18 @@ Item {
     readonly property bool open: Core.PopupManager.isOpen(root.launcherId)
 
     property real wheelAccumulator: 0
+    property bool boundaryCooldown: false
 
     readonly property real wheelStep: 120
+
+    Timer {
+        id: boundaryCooldownTimer
+
+        interval: 300
+        repeat: false
+
+        onTriggered: root.boundaryCooldown = false
+    }
 
     visible: root.open
 
@@ -130,12 +141,21 @@ Item {
             Core.PopupManager.close();
     }
 
-    function move(delta) {
+    function move(delta, fromWheel) {
         if (root.itemCount <= 0)
             return;
-        const next = root.selectedIndex + delta;
+        let next = root.selectedIndex + delta;
 
-        root.selectedIndex = Math.max(0, Math.min(root.itemCount - 1, next));
+        if (root.boundaryWrap && !fromWheel && root.itemCount > 1) {
+            if (next < 0)
+                next = root.itemCount - 1;
+            else if (next >= root.itemCount)
+                next = 0;
+        } else {
+            next = Math.max(0, Math.min(root.itemCount - 1, next));
+        }
+
+        root.selectedIndex = next;
 
         root.keepInView();
 
@@ -182,16 +202,43 @@ Item {
         root.wheelAccumulator += deltaY;
 
         while (Math.abs(root.wheelAccumulator) >= root.wheelStep) {
-            if (root.wheelAccumulator > 0) {
-                root.move(-root.columns);
+            const step = root.wheelAccumulator > 0 ? -root.columns : root.columns;
+            if (root.wheelAccumulator > 0)
                 root.wheelAccumulator -= root.wheelStep;
-            } else {
-                root.move(root.columns);
+            else
                 root.wheelAccumulator += root.wheelStep;
+
+            if (root.boundaryWrap && root.itemCount > 1) {
+                const atStart = root.selectedIndex === 0 && step < 0;
+                const atEnd = root.selectedIndex === root.itemCount - 1 && step > 0;
+
+                if (atStart || atEnd) {
+                    if (root.boundaryCooldown) {
+                        root.wheelAccumulator = 0;
+                        break;
+                    }
+                    root.selectedIndex = atStart ? (root.itemCount - 1) : 0;
+                    root.wheelAccumulator = 0;
+                    root.boundaryCooldown = true;
+                    boundaryCooldownTimer.restart();
+                    if (root.liveSelect && root.open)
+                        previewTimer.restart();
+                    break;
+                }
+
+                root.move(step, true);
+                if (root.selectedIndex === 0 || root.selectedIndex === root.itemCount - 1) {
+                    root.boundaryCooldown = true;
+                    boundaryCooldownTimer.restart();
+                    root.wheelAccumulator = 0;
+                    break;
+                }
+            } else {
+                root.move(step, true);
             }
         }
 
-        if (root.selectedIndex === 0 || root.selectedIndex === root.itemCount - 1) {
+        if (!root.boundaryWrap && (root.selectedIndex === 0 || root.selectedIndex === root.itemCount - 1)) {
             root.wheelAccumulator = 0;
         }
     }
