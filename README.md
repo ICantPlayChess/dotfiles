@@ -14,7 +14,7 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 ## Features
 
 ### Dynamic Island Bar & Popups
-- **Dynamic Island Bar (`components/Bar.qml`)**: Top-center pill with frosted `Glass.qml` (`0.75` opacity + `assets/grain.png`), workspace/window indicators, status pills, generalized MPRIS hover media drawer with seekbar, track-change banner, and a post-unlock `"Hello, Shane :3"` greeting flash (`core/OsdController.qml`).
+- **Dynamic Island Bar (`components/Bar.qml`)**: Top-center pill with frosted `Glass.qml` (`0.75` opacity + `assets/grain.png`), workspace/window indicators, status pills, generalized MPRIS hover media drawer with seekbar, track-change banner, and a post-unlock `"Hello, {user} :3"` greeting flash (`core/OsdController.qml`).
 - **Dot-Matrix Titles (`components/PopupHeader.qml`, `modules/CalendarPopup.qml`)**: `Ndot 57` typography on popup header titles and the calendar popup's clock/month header, paired with `Departure Mono` across body text, sliders, and list rows.
 - **Interactive Popups (`modules/*Popup.qml`)**:
   - **Network (`NetworkPopup.qml`)**: Wi-Fi scanning, connection management, and inline password prompt via `nmcli`.
@@ -34,7 +34,7 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 - **Top-Right Media Dock**: Generalized `Quickshell.Services.Mpris` now-playing card (supports Firefox/Chromium YouTube, Spotify, `mpv`, `ytm-rs`, etc.) with album art fallback and transport controls.
 - **Privacy-Safe Notification Stack**: Groups active notifications by `appName` with app icon + count badge only—never exposing notification `summary` or `body` on the lockscreen.
 - **Bottom Cava Visualizer & Expanding Power Pill**: Transparent 48-bar `cava` equalizer (`height: 124`) along the bottom, plus a `4px`-rounded `Glass` power pill with custom `16x16` solid pixel-art icons (`Suspend`, `Reboot`, `Power Off`) that lifts above Cava when audio is active and expands leftward on hover.
-- **Post-Unlock Greeting**: Triggers a `3.5s` `"Hello, Shane :3"` Dynamic Island toast via `Core.OsdController.flashGreeting()` right after unlock.
+- **Post-Unlock Greeting**: Triggers a `3.5s` `"Hello, {user} :3"` Dynamic Island toast via `Core.OsdController.flashGreeting()` right after unlock.
 
 ### Live Theme Engine (`services/ThemeService.qml` + `scripts/sync-terminal-theme.py`)
 - Automatically runs `scripts/sync-terminal-theme.py` whenever the active Sunflower theme changes (`~/.config/sunflower/themes/<id>.json`), propagating colors to:

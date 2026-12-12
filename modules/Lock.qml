@@ -97,7 +97,7 @@ Scope {
         }
     }
 
-    readonly property string currentUser: Quickshell.env("USER") || "user"
+    readonly property string currentUser: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"
     readonly property string hostName: Quickshell.env("HOSTNAME") || "cachyos"
 
     readonly property string asciiCat:
@@ -196,7 +196,7 @@ Scope {
         id: unlockGreetingTimer
         interval: 150
         repeat: false
-        onTriggered: Core.OsdController.flashGreeting("Hello, Shane :3")
+        onTriggered: Core.OsdController.flashGreeting("Hello, " + root.currentUser + " :3")
     }
 
     PamContext {

@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import Quickshell
 
 // OsdController
 
@@ -53,8 +54,10 @@ QtObject {
 
     // API
 
+    readonly property string currentUser: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"
+
     function flashGreeting(text) {
-        root.greetingText = (text && text.length > 0) ? text : "Hello, Shane :3";
+        root.greetingText = (text && text.length > 0) ? text : ("Hello, " + root.currentUser + " :3");
         root.greetingTimer.restart();
     }
 
