@@ -46,7 +46,9 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
   - **Calendar (`CalendarPopup.qml`)**: Interactive month grid with `Ndot 57` clock and month header.
   - **Notifications (`NotificationPopup.qml`, `Notifications.qml`, `NotificationCenter.qml`)**: Full desktop notification server (`NotificationServer.qml`) with action buttons, inline replies, and DND.
   - **Performance Monitor (`Perf.qml`, `PerfPopup.qml`)**: Live CPU, memory, and system telemetry (`SystemStatsService.qml`).
-- **Launchers & Pickers**: App launcher (`AppLauncher.qml`), clipboard history (`Clipboard.qml`), emoji picker (`EmojiPicker.qml`), theme picker (`ThemePicker.qml`), and wallpaper picker (`WallpaperPicker.qml`).
+- **Launchers & Pickers**:
+  - App launcher (`AppLauncher.qml`), clipboard history (`Clipboard.qml`), theme picker (`ThemePicker.qml` with `qs ipc call theme apply <id>`), and wallpaper picker (`WallpaperPicker.qml`).
+  - **Emoji Picker (`EmojiPicker.qml` + `EmojiService.qml`)**: Supports Discord/Slack-style shortcode aliases (`:rofl:`, `skull`, `wilted`, etc. with automatic `:` stripping and exact/prefix/substring ranking) and **direct typing** into the focused window (`wtype` on native Wayland, with `wl-copy` + `Ctrl+V` + clipboard-restore fallback on XWayland, plus copy-only mode).
 
 ### Nothing-Style Lockscreen (`modules/Lock.qml`)
 - **Native Wayland Session Lock**: Built on `WlSessionLock`, `WlSessionLockSurface`, and `Quickshell.Services.Pam` (`PamContext`) with clean PAM re-arming and `faillock` message surfacing.
@@ -59,7 +61,9 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 - **Post-Unlock Greeting**: Triggers a `3.5s` `"Hello, {user} :3"` Dynamic Island toast via `Core.OsdController.flashGreeting()` right after unlock.
 
 ### Live Theme Engine (`services/ThemeService.qml` + `scripts/sync-terminal-theme.py`)
+- Includes both **`mystical-blue`** and the **`monochrome`** near-black carbon preset (`themes/monochrome.json`: `#070707` / `#0A0A0A` base, stepped `#111111`–`#1E1E1E` surfaces, `#F5F5F5` / `#FFFFFF` accents, `#BDBDBD` silver secondary accent, and `rgba(255, 255, 255, 0.14)` hairline borders via `core/Theme.qml` `ui.borderColor` / `ui.surfaceGlassColor` overrides).
 - Automatically runs `scripts/sync-terminal-theme.py` whenever the active Sunflower theme changes (`~/.config/sunflower/themes/<id>.json`), propagating colors to:
+  - **Firefox (Live, No Restart)** (`firefox-live-theme/` + `~/.cache/quickshell/firefox-theme.json`): Atomically writes a WebExtension theme payload watched by `firefox-live-theme/host.py` over Native Messaging, calling `browser.theme.update()` in `firefox-live-theme/extension/background.js` to update Firefox's tab bar, toolbar, URL bar, and popups in real time.
   - **Fastfetch** (`~/.config/fastfetch/config.jsonc`): Updates `display.color` while preserving native image logo configs (`kitty`, `kitty-direct`, `sixel`, `iterm`, `chafa`).
   - **Neovim** (`~/.config/nvim/lua/theme_sync.lua`): Generates highlight overrides (including LazyVim surfaces) and signals running `nvim` instances via `SIGUSR1`.
   - **Eww** (`~/.config/eww/theme.scss`): Exports theme tokens + lightened shades (`$theme-fg-light`, `$theme-primary-light`) and runs `eww reload`.
@@ -72,10 +76,11 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 ├── assets/                 # Emoji dataset, glass grain texture, and showcase screenshots
 ├── components/             # Bar, OSD, Glass, Elevation, PopupHeader, PopupSurface, LauncherView
 ├── core/                   # Theme, Icons, OsdController, PopupManager singletons
+├── firefox-live-theme/     # Local Firefox WebExtension + Python native-messaging host
 ├── modules/                # Bar modules, popups, launchers, and Lock.qml
-├── scripts/                # sync-terminal-theme.py (Fastfetch, Neovim, Eww, Cava sync)
+├── scripts/                # sync-terminal-theme.py (Firefox, Fastfetch, Neovim, Eww, Cava sync)
 ├── services/               # QML backends (MPRIS, Network, Bluetooth, Audio, SystemStats, Theme, etc.)
-├── themes/                 # Active Quickshell palette (mystical-blue.json)
+├── themes/                 # Quickshell palettes (mystical-blue.json, monochrome.json)
 ├── cava.conf               # Cava audio visualizer config for the Dynamic Island bar
 └── shell.qml               # Root Quickshell entry point
 ```
@@ -85,23 +90,27 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 - **Core**: `quickshell`, `qt6` (`qt6-declarative`, `qt6-wayland`, `qt6-5compat` / `QtQuick.Effects`)
 - **Fonts**: `Departure Mono`, `Ndot 57`, `JetBrainsMono Nerd Font` (for Nerd Font glyphs & Braille support), `Inter`
 - **Audio / Media / System**: `cava`, `playerctl`, `brightnessctl`, `wireplumber` (`wpctl`), `networkmanager` (`nmcli`), `bluez`
-- **Utilities**: `python3` (for `sync-terminal-theme.py`), `imagemagick`, `grim`, `slurp`, `wl-clipboard` (`wl-copy`)
+- **Utilities**: `python3` (for `sync-terminal-theme.py` & Firefox native host), `imagemagick`, `grim`, `slurp`, `wl-clipboard` (`wl-copy` / `wl-paste`), `wtype` (direct emoji typing)
 
 ## Installation & Usage
 
 1. Copy the configuration to `~/.config/quickshell/`:
    ```bash
    mkdir -p ~/.config/quickshell
-   cp -r assets components core modules scripts services cava.conf shell.qml ~/.config/quickshell/
-   chmod +x ~/.config/quickshell/scripts/sync-terminal-theme.py
+   cp -r assets components core firefox-live-theme modules scripts services cava.conf shell.qml ~/.config/quickshell/
+   chmod +x ~/.config/quickshell/scripts/sync-terminal-theme.py ~/.config/quickshell/firefox-live-theme/host.py
    ```
 
-2. *(Optional)* Install the `mystical-blue` palette where `core/Theme.qml` reads it:
+2. *(Optional)* Install the bundled palettes (`mystical-blue`, `monochrome`) where `core/Theme.qml` reads them:
    ```bash
    mkdir -p ~/.config/sunflower/themes
-   cp themes/mystical-blue.json ~/.config/sunflower/themes/
-   echo "mystical-blue" > ~/.config/sunflower/active-theme
+   cp themes/*.json ~/.config/sunflower/themes/
+   echo "monochrome" > ~/.config/sunflower/active-theme
    ```
+
+3. *(Optional)* Enable live Firefox theme updates:
+   - Register the native messaging host in `~/.config/mozilla/native-messaging-hosts/quickshell_live_theme.json` (and `~/.mozilla/native-messaging-hosts/quickshell_live_theme.json`) pointing `path` to `~/.config/quickshell/firefox-live-theme/host.py`.
+   - Load `~/.config/quickshell/firefox-live-theme/extension/manifest.json` once via `about:debugging#/runtime/this-firefox` (or install `quickshell-live-theme.xpi` via `/etc/firefox/policies/policies.json` / `about:addons` on Firefox Dev/Nightly/ESR).
 
 3. Launch Quickshell (for example in Hyprland autostart):
    ```bash
