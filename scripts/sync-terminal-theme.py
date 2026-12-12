@@ -20,6 +20,7 @@ FASTFETCH_CONFIG = HOME / ".config" / "fastfetch" / "config.jsonc"
 NVIM_THEME_LUA = HOME / ".config" / "nvim" / "lua" / "theme_sync.lua"
 EWW_THEME_SCSS = HOME / ".config" / "eww" / "theme.scss"
 CAVA_CONFIG = HOME / ".config" / "cava" / "config"
+FIREFOX_THEME_JSON = HOME / ".cache" / "quickshell" / "firefox-theme.json"
 
 
 def strip_jsonc_comments(raw: str) -> str:
@@ -431,6 +432,82 @@ def signal_nvim() -> None:
     subprocess.run(["pkill", "-USR1", "-x", "nvim"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def _hex_to_rgba(hex_color: str, alpha: float) -> str:
+    h = hex_color.lstrip("#")
+    if len(h) == 8:
+        h = h[2:]
+    if len(h) != 6:
+        return hex_color
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r}, {g}, {b}, {alpha:.2f})"
+
+
+def write_firefox_theme(theme_id: str, theme_data: dict) -> None:
+    colors = theme_data.get("colors", {})
+    ui = theme_data.get("ui", {})
+
+    bg = colors.get("background", "#121721")
+    bg_dark = colors.get("backgroundDark", bg)
+    surface = colors.get("surface", "#18202c")
+    surface_hover = colors.get("surfaceHover", surface)
+    surface_active = colors.get("surfaceActive", surface_hover)
+    border = colors.get("border", surface_hover)
+    separator = colors.get("separator", border)
+    fg = colors.get("text", "#e2e8f0")
+    fg_muted = colors.get("textMuted", "#7c8ca3")
+    accent = colors.get("accent", "#5b8def")
+    accent_fg = colors.get("accentForeground", bg_dark)
+
+    glass_opacity = float(ui.get("glassOpacity", 0.78))
+    surface_opacity = min(0.92, max(0.55, glass_opacity + 0.08))
+
+    payload = {
+        "themeId": theme_id,
+        "colors": {
+            "frame": _hex_to_rgba(bg_dark, glass_opacity),
+            "frame_inactive": _hex_to_rgba(bg_dark, glass_opacity),
+            "tab_background_text": fg_muted,
+            "toolbar": _hex_to_rgba(bg, glass_opacity),
+            "toolbar_text": fg,
+            "toolbar_field": _hex_to_rgba(surface, surface_opacity),
+            "toolbar_field_text": fg,
+            "toolbar_field_border": border,
+            "toolbar_field_border_focus": accent,
+            "toolbar_field_highlight": accent,
+            "toolbar_field_highlight_text": accent_fg,
+            "toolbar_top_separator": border,
+            "toolbar_bottom_separator": border,
+            "toolbar_vertical_separator": separator,
+            "tab_selected": _hex_to_rgba(surface, surface_opacity),
+            "tab_text": fg,
+            "tab_line": accent,
+            "tab_loading": accent,
+            "icons": fg,
+            "icons_attention": accent,
+            "button_background_hover": surface_hover,
+            "button_background_active": surface_active,
+            "popup": surface,
+            "popup_text": fg,
+            "popup_border": border,
+            "popup_highlight": accent,
+            "popup_highlight_text": accent_fg,
+            "ntp_background": _hex_to_rgba(bg, glass_opacity),
+            "ntp_card_background": _hex_to_rgba(surface, surface_opacity),
+            "ntp_text": fg,
+            "sidebar": bg,
+            "sidebar_text": fg,
+            "sidebar_border": border,
+            "sidebar_highlight": accent,
+            "sidebar_highlight_text": accent_fg,
+        },
+    }
+
+    FIREFOX_THEME_JSON.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = FIREFOX_THEME_JSON.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp_path, FIREFOX_THEME_JSON)
+
+
 def main() -> int:
     arg_theme = sys.argv[1] if len(sys.argv) > 1 else None
     theme_id = resolve_theme_id(arg_theme)
@@ -443,6 +520,7 @@ def main() -> int:
     update_fastfetch(primary, secondary)
     write_nvim_theme(theme_id, colors)
     write_eww_theme(theme_id, colors)
+    write_firefox_theme(theme_id, theme_data)
     update_cava(colors)
     signal_nvim()
     signal_cava()
