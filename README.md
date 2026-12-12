@@ -4,7 +4,8 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar a
 
 ## Upstream Credit
 
-The core Quickshell Dynamic Island architecture, bar primitives, services, and popup modules are based on [**Sunflower**](https://github.com/subha279/Sunflower) by `subha279`.
+- The core Quickshell Dynamic Island architecture, bar primitives, services, and popup modules are based on [**Sunflower**](https://github.com/subha279/Sunflower) by `subha279`.
+- The Nothing OS-inspired lockscreen (`modules/Lock.qml`) adapts its dot-matrix `Ndot 57` clock typography, fixed-width digit cells, and power-control grouping from [**glyph-sddm**](https://github.com/xCaptaiN09/glyph-sddm) by `xCaptaiN09`, rebuilt natively on `WlSessionLock` + `Quickshell.Services.Pam` with `Components.Glass` and `Core.Theme`.
 
 ### Customizations Layered on Top
 
@@ -12,6 +13,7 @@ The core Quickshell Dynamic Island architecture, bar primitives, services, and p
 - **Performance Monitor (`modules/Perf.qml`, `modules/PerfPopup.qml`, `services/SystemStatsService.qml`)**: Live CPU, memory, and system telemetry pill and detailed popup.
 - **Typography & Clock (`core/Theme.qml`, `modules/Clock.qml`)**: Departure Mono styling and 12-hour clock formatting.
 - **Media Hover Drawer & Seekbar (`components/Bar.qml`, `modules/NowPlaying.qml`, `services/MprisService.qml`)**: Track-change banner, hover media drawer with interactive seekbar, and `cava` audio visualizer working with any standard MPRIS player (e.g., Firefox, Spotify, `mpv`).
+- **Nothing-Inspired Lockscreen & Unlock Greeting (`modules/Lock.qml`, `core/OsdController.qml`, `components/Bar.qml`)**: Asymmetrical `WlSessionLock` + PAM lockscreen with `MultiEffect` blurred wallpaper, Braille ASCII cat with 1.5s `"dont make me angwy"` speech bubble after 5 failed attempts, `16x16` pixel-art power pill, privacy-safe grouped notification stack, bottom `cava` visualizer, and post-unlock `"Hello, Shane :3"` Dynamic Island toast.
 
 ## Features
 

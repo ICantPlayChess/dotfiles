@@ -11,7 +11,17 @@ import "../components" as Components
 import "../core" as Core
 import "../services" as Services
 
-// Unified Left-Stack Dynamic Island Lockscreen with Top-Right Media, Expanding Power Pill & Bottom Cava
+// Theme-Matched Wayland Session Lockscreen
+//
+// Lockscreen aesthetic, Ndot 57 dot-matrix clock typography, fixed-width digit
+// cells, and power-control grouping adapted from xCaptaiN09/glyph-sddm
+// (https://github.com/xCaptaiN09/glyph-sddm).
+//
+// Rebuilt natively for Quickshell Dynamic Island (WlSessionLock + PAM,
+// asymmetrical Left Zone + Braille cat + 5-fail speech bubble, MultiEffect
+// blurred wallpaper, Components.Glass / Core.Theme bindings, generalized MPRIS
+// dock, privacy-safe notification stack, Cava visualizer, 16x16 pixel-art
+// power pill, and post-unlock Dynamic Island greeting flash).
 
 Scope {
     id: root
