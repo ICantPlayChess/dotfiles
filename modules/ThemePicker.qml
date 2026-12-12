@@ -61,6 +61,10 @@ Components.LauncherView {
         function close(): void {
             launcher.dismiss();
         }
+
+        function apply(themeId: string): void {
+            Services.ThemeService.apply(themeId);
+        }
     }
 
     contentComponent: Component {

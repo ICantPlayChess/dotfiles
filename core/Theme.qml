@@ -109,7 +109,7 @@ QtObject {
 
     // Borders
 
-    readonly property color border: Qt.rgba(0.65, 0.78, 0.98, 0.22)
+    readonly property color border: ui.borderColor !== undefined ? ui.borderColor : Qt.rgba(0.65, 0.78, 0.98, 0.22)
 
     readonly property color borderFocus: colors.borderFocus || "#A970FF"
     readonly property color borderActive: colors.accent || "#A970FF"
@@ -206,7 +206,7 @@ QtObject {
 
     // Liquid Glass
 
-    readonly property real glassOpacity: 0.75
+    readonly property real glassOpacity: ui.glassOpacity !== undefined ? ui.glassOpacity : 0.75
 
     readonly property real surfaceOpacity: ui.surfaceOpacity !== undefined ? ui.surfaceOpacity : 0.38
 
@@ -238,8 +238,8 @@ QtObject {
         return Qt.rgba(background.r + (1.0 - background.r) * glassLuminosity, background.g + (1.0 - background.g) * glassLuminosity, background.b + (1.0 - background.b) * glassLuminosity, 1.0);
     }
 
-    readonly property color surfaceGlass: Qt.alpha(surface, surfaceOpacity)
-    readonly property color surfaceGlassHover: Qt.alpha(surfaceHover, 0.55)
+    readonly property color surfaceGlass: ui.surfaceGlassColor !== undefined ? ui.surfaceGlassColor : Qt.alpha(surface, surfaceOpacity)
+    readonly property color surfaceGlassHover: ui.surfaceGlassHoverColor !== undefined ? ui.surfaceGlassHoverColor : Qt.alpha(surfaceHover, 0.55)
 
     readonly property color glassTintTop: {
         const mixed = Qt.tint(glassBody, Qt.rgba(accent.r, accent.g, accent.b, 0.10));
