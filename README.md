@@ -4,7 +4,29 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 
 ## Previews
 
-> *Screenshots coming soon — capture and place previews under `assets/` or `screenshots/` to showcase the Dynamic Island bar, popups, and lockscreen.*
+### Dynamic Island States & Notifications
+
+| Idle Pill | Volume OSD | Post-Unlock Greeting |
+| :---: | :---: | :---: |
+| ![Idle Dynamic Island](assets/screenshots/island-idle.png) | ![Volume OSD](assets/screenshots/island-osd.png) | ![Post-Unlock Greeting](assets/screenshots/island-greeting.png) |
+
+| Compact Media Banner | Expanded Media Drawer | Notification Toasts |
+| :---: | :---: | :---: |
+| ![Compact Media Banner](assets/screenshots/island-media-compact.png) | ![Expanded Media Drawer](assets/screenshots/island-media-expanded.png) | ![Notification Toasts](assets/screenshots/island-notif.png) |
+
+### Launchers & Pickers
+
+| App Launcher | Theme Picker |
+| :---: | :---: |
+| ![App Launcher](assets/screenshots/launcher.png) | ![Theme Picker](assets/screenshots/theme-picker.png) |
+
+| Wallpaper Picker | Emoji Picker |
+| :---: | :---: |
+| ![Wallpaper Picker](assets/screenshots/wallpaper-picker.png) | ![Emoji Picker](assets/screenshots/emoji-picker.png) |
+
+### Nothing-Style Lockscreen
+
+![Lockscreen](assets/screenshots/lockscreen.png)
 
 ## Upstream Credit
 
@@ -47,7 +69,7 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 
 ```text
 .
-├── assets/                 # Emoji dataset and glass grain texture
+├── assets/                 # Emoji dataset, glass grain texture, and showcase screenshots
 ├── components/             # Bar, OSD, Glass, Elevation, PopupHeader, PopupSurface, LauncherView
 ├── core/                   # Theme, Icons, OsdController, PopupManager singletons
 ├── modules/                # Bar modules, popups, launchers, and Lock.qml
