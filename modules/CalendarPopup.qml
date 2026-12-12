@@ -103,8 +103,8 @@ Components.PopupSurface {
 
                         text: Qt.formatDateTime(popup.now, "h:mm AP")
 
-                        font.family: Core.Theme.fontFamily
-                        font.pixelSize: 34
+                        font.family: "Ndot 57"
+                        font.pixelSize: 32
                         font.weight: Font.DemiBold
 
                         color: Core.Theme.foreground
@@ -215,8 +215,8 @@ Components.PopupSurface {
 
                     text: popup.monthLabel
 
-                    font.family: Core.Theme.fontFamily
-                    font.pixelSize: Core.Theme.fontSizeLarge
+                    font.family: "Departure Mono"
+                    font.pixelSize: Core.Theme.fontSizeMedium
                     font.weight: Font.DemiBold
 
                     color: Core.Theme.foreground

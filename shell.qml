@@ -37,4 +37,5 @@ Scope {
     NotificationPopup { screen: root.externalScreen; screenAvailable: root.hasExternalScreen }
     PerfPopup { screen: root.externalScreen; screenAvailable: root.hasExternalScreen }
     Notifications { screen: root.externalScreen; screenAvailable: root.hasExternalScreen }
+    Lock {}
 }

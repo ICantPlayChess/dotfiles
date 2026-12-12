@@ -16,6 +16,9 @@ QtObject {
 
     readonly property bool active: root.kind !== ""
 
+    property string greetingText: ""
+    readonly property bool greetingActive: root.greetingText !== ""
+
     // How long the readout stays up after the last change.
     readonly property int holdDuration: 1600
 
@@ -42,7 +45,18 @@ QtObject {
         onTriggered: root.kind = ""
     }
 
+    property Timer greetingTimer: Timer {
+        interval: 3500
+        repeat: false
+        onTriggered: root.greetingText = ""
+    }
+
     // API
+
+    function flashGreeting(text) {
+        root.greetingText = (text && text.length > 0) ? text : "Hello, Shane :3";
+        root.greetingTimer.restart();
+    }
 
     // Raise (or refresh) an OSD.
     function show(kind, value, muted) {

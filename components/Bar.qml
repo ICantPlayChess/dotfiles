@@ -289,7 +289,9 @@ PanelWindow {
         }
     }
 
-    readonly property bool trackBannerActive: root.showTrackBanner && !root.expanded && !root.launcherOpen && !root.osd
+    readonly property bool greetingBannerActive: Core.OsdController.greetingActive && !root.expanded && !root.launcherOpen && !root.osd
+
+    readonly property bool trackBannerActive: (root.showTrackBanner || root.greetingBannerActive) && !root.expanded && !root.launcherOpen && !root.osd
 
     property real bannerMix: root.trackBannerActive ? 1.0 : 0.0
 
@@ -464,15 +466,24 @@ PanelWindow {
                 Image {
                     id: bannerCover
                     anchors.fill: parent
-                    source: Services.MprisService.artUrl
+                    source: Core.OsdController.greetingActive ? "" : Services.MprisService.artUrl
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
-                    visible: status === Image.Ready && source !== ""
+                    visible: !Core.OsdController.greetingActive && status === Image.Ready && source !== ""
+                }
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    visible: Core.OsdController.greetingActive
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: Core.Theme.accent
                 }
 
                 Text {
                     anchors.centerIn: parent
-                    visible: !bannerCover.visible
+                    visible: !Core.OsdController.greetingActive && !bannerCover.visible
                     text: "\udb80\udf87"
                     color: Core.Theme.accent
                     font.family: Core.Theme.iconFont
@@ -482,7 +493,7 @@ PanelWindow {
 
             Text {
                 Layout.maximumWidth: 260
-                text: Services.MprisService.title
+                text: Core.OsdController.greetingActive ? Core.OsdController.greetingText : Services.MprisService.title
                 color: Core.Theme.text
                 font.family: Core.Theme.fontFamily
                 font.pixelSize: Core.Theme.fontSize

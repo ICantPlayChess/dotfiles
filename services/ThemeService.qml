@@ -12,6 +12,7 @@ QtObject {
     readonly property string home: Quickshell.env("HOME")
     readonly property string sunflowerDirectory: root.home + "/.config/sunflower"
     readonly property string switcherPath: root.home + "/.local/bin/sunflower-theme"
+    readonly property string syncScriptPath: root.home + "/.config/quickshell/scripts/sync-terminal-theme.py"
 
     // Sources
 
@@ -168,6 +169,16 @@ QtObject {
     }
 
     // Actions
+
+    function syncTerminalTheme(themeId) {
+        if (!themeId || themeId.length === 0)
+            return;
+        Quickshell.execDetached(["python3", root.syncScriptPath, themeId]);
+    }
+
+    onActiveIdChanged: root.syncTerminalTheme(root.activeId)
+
+    Component.onCompleted: root.syncTerminalTheme(root.activeId)
 
     function apply(themeId) {
         if (!themeId || themeId.length === 0)

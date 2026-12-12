@@ -37,8 +37,8 @@ Item {
 
             elide: Text.ElideRight
 
-            font.family: Core.Theme.fontFamily
-            font.pixelSize: Core.Theme.fontSizeLarge
+            font.family: "Ndot 57"
+            font.pixelSize: 22
             font.weight: Font.DemiBold
 
             color: Core.Theme.foreground
