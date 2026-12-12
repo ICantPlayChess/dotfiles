@@ -36,7 +36,7 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 ## Features
 
 ### Dynamic Island Bar & Popups
-- **Dynamic Island Bar (`components/Bar.qml`)**: Top-center pill with frosted `Glass.qml` (`0.75` opacity + `assets/grain.png`), workspace/window indicators, status pills, generalized MPRIS hover media drawer with seekbar, track-change banner, and a post-unlock `"Hello, {user} :3"` greeting flash (`core/OsdController.qml`).
+- **Dynamic Island Bar (`components/Bar.qml`)**: Top-center pill with frosted `Glass.qml` (`0.75` opacity + `assets/grain.png`), `375 ms` hover-close debounce (`barCollapseDelay`), workspace/window indicators, status pills, generalized MPRIS hover media drawer with smooth width/height interpolation and seekbar, track-change banner, and a post-unlock `"Hello, {user} :3"` greeting flash (`core/OsdController.qml`).
 - **Dot-Matrix Titles (`components/PopupHeader.qml`, `modules/CalendarPopup.qml`)**: `Ndot 57` typography on popup header titles and the calendar popup's clock/month header, paired with `Departure Mono` across body text, sliders, and list rows.
 - **Interactive Popups (`modules/*Popup.qml`)**:
   - **Network (`NetworkPopup.qml`)**: Wi-Fi scanning, connection management, and inline password prompt via `nmcli`.
@@ -47,7 +47,8 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
   - **Notifications (`NotificationPopup.qml`, `Notifications.qml`, `NotificationCenter.qml`)**: Full desktop notification server (`NotificationServer.qml`) with action buttons, inline replies, and DND.
   - **Performance Monitor (`Perf.qml`, `PerfPopup.qml`)**: Live CPU, memory, and system telemetry (`SystemStatsService.qml`).
 - **Launchers & Pickers**:
-  - App launcher (`AppLauncher.qml`), clipboard history (`Clipboard.qml`), theme picker (`ThemePicker.qml` with `qs ipc call theme apply <id>`), and wallpaper picker (`WallpaperPicker.qml`).
+  - App launcher (`AppLauncher.qml`), clipboard history (`Clipboard.qml`), and theme picker (`ThemePicker.qml` with `qs ipc call theme apply <id>`).
+  - **Horizontal Wallpaper Carousel (`WallpaperPicker.qml` + `LauncherView.qml`)**: Integrated horizontal `ListView` drawer attached directly to the Dynamic Island with centered focus scaling (`1.0` vs `0.82` neighbors), mouse-wheel/trackpad/arrow-key scrolling, and active accent framing.
   - **Emoji Picker (`EmojiPicker.qml` + `EmojiService.qml`)**: Supports Discord/Slack-style shortcode aliases (`:rofl:`, `skull`, `wilted`, etc. with automatic `:` stripping and exact/prefix/substring ranking) and **direct typing** into the focused window (`wtype` on native Wayland, with `wl-copy` + `Ctrl+V` + clipboard-restore fallback on XWayland, plus copy-only mode).
 
 ### Nothing-Style Lockscreen (`modules/Lock.qml`)
@@ -61,9 +62,9 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 - **Post-Unlock Greeting**: Triggers a `3.5s` `"Hello, {user} :3"` Dynamic Island toast via `Core.OsdController.flashGreeting()` right after unlock.
 
 ### Live Theme Engine (`services/ThemeService.qml` + `scripts/sync-terminal-theme.py`)
-- Includes both **`mystical-blue`** and the **`monochrome`** near-black carbon preset (`themes/monochrome.json`: `#070707` / `#0A0A0A` base, stepped `#111111`–`#1E1E1E` surfaces, `#F5F5F5` / `#FFFFFF` accents, `#BDBDBD` silver secondary accent, and `rgba(255, 255, 255, 0.14)` hairline borders via `core/Theme.qml` `ui.borderColor` / `ui.surfaceGlassColor` overrides).
+- Includes **`Auto`** (pinned at index 0 of the Theme Picker, generated dynamically from the active wallpaper via `scripts/generate-auto-theme.py` using `matugen` with a `Pillow` fallback, and auto-regenerated whenever the wallpaper changes), **`mystical-blue`**, and the **`monochrome`** near-black carbon preset (`themes/monochrome.json`: `#070707` / `#0A0A0A` base, stepped `#111111`–`#1E1E1E` surfaces, `#F5F5F5` / `#FFFFFF` accents, `#BDBDBD` silver secondary accent, and `rgba(255, 255, 255, 0.14)` hairline borders via `core/Theme.qml` `ui.borderColor` / `ui.surfaceGlassColor` overrides).
 - Automatically runs `scripts/sync-terminal-theme.py` whenever the active Sunflower theme changes (`~/.config/sunflower/themes/<id>.json`), propagating colors to:
-  - **Firefox (Live, No Restart)** (`firefox-live-theme/` + `~/.cache/quickshell/firefox-theme.json`): Atomically writes a WebExtension theme payload watched by `firefox-live-theme/host.py` over Native Messaging, calling `browser.theme.update()` in `firefox-live-theme/extension/background.js` to update Firefox's tab bar, toolbar, URL bar, and popups in real time.
+  - **Firefox (Live, No Restart)** (`firefox-live-theme/` + `~/.cache/quickshell/firefox-theme.json`): AMO-ready WebExtension (`data_collection_permissions: { required: ["none"] }`) + `host.py` Native Messaging watcher calling `browser.theme.update()` in real time, using high-opacity (`0.96`) darkest-tinted `frame` colors and stepped `toolbar` / `tab_selected` contrast.
   - **Fastfetch** (`~/.config/fastfetch/config.jsonc`): Updates `display.color` while preserving native image logo configs (`kitty`, `kitty-direct`, `sixel`, `iterm`, `chafa`).
   - **Neovim** (`~/.config/nvim/lua/theme_sync.lua`): Generates highlight overrides (including LazyVim surfaces) and signals running `nvim` instances via `SIGUSR1`.
   - **Eww** (`~/.config/eww/theme.scss`): Exports theme tokens + lightened shades (`$theme-fg-light`, `$theme-primary-light`) and runs `eww reload`.
@@ -78,7 +79,7 @@ A standalone [Quickshell](https://quickshell.outfoxxed.me/) Dynamic Island bar, 
 ├── core/                   # Theme, Icons, OsdController, PopupManager singletons
 ├── firefox-live-theme/     # Local Firefox WebExtension + Python native-messaging host
 ├── modules/                # Bar modules, popups, launchers, and Lock.qml
-├── scripts/                # sync-terminal-theme.py (Firefox, Fastfetch, Neovim, Eww, Cava sync)
+├── scripts/                # generate-auto-theme.py & sync-terminal-theme.py (Firefox, Fastfetch, Neovim, Eww, Cava sync)
 ├── services/               # QML backends (MPRIS, Network, Bluetooth, Audio, SystemStats, Theme, etc.)
 ├── themes/                 # Quickshell palettes (mystical-blue.json, monochrome.json)
 ├── cava.conf               # Cava audio visualizer config for the Dynamic Island bar

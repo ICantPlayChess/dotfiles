@@ -429,5 +429,5 @@ QtObject {
 
     readonly property int barHideDuration: 140
 
-    readonly property int barCollapseDelay: 120
+    readonly property int barCollapseDelay: 375
 }

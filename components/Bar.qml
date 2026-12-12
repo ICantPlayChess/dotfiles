@@ -34,7 +34,7 @@ PanelWindow {
     // Fixed, and deliberately never animated: tall enough for the largest
     // launcher plus the pill above it. Animating this would move the reserved
     // area and shove windows around on every popup.
-    implicitHeight: root.launcherOpen ? (root.surfaceTop + Core.Theme.launcherMaxHeight + 40) : (root.mediaDrawerOpen ? (Core.Theme.pillHeight + 96) : 52)
+    implicitHeight: root.launcherOpen ? (root.surfaceTop + Core.Theme.launcherMaxHeight + 40) : ((root.mediaDrawerOpen || surface.height > Core.Theme.pillHeight + 2) ? (Core.Theme.pillHeight + 96) : 52)
 
     property bool screenAvailable: true
 
@@ -129,6 +129,7 @@ PanelWindow {
         id: collapseTimer
 
         interval: Core.Theme.barCollapseDelay
+        repeat: false
 
         onTriggered: root.expanded = root.wantExpanded
     }
@@ -218,7 +219,7 @@ PanelWindow {
         }
     }
 
-    // Track-change banner
+    // Track-change banner (ytm-rs only)
 
     property bool trackInitialized: false
     property string lastTrackKey: ""
@@ -308,7 +309,14 @@ PanelWindow {
 
     readonly property real baseCollapsedWidth: clockModule.implicitWidth + 20
 
-    readonly property real bannerWidth: Math.min(320, trackBanner.implicitWidth + 24)
+    property real bannerWidth: Math.min(320, trackBanner.implicitWidth + 24)
+
+    Behavior on bannerWidth {
+        NumberAnimation {
+            duration: root.launcherOpen ? 0 : 180
+            easing.type: Easing.OutQuint
+        }
+    }
 
     readonly property real collapsedBarWidth: root.baseCollapsedWidth + (root.bannerWidth - root.baseCollapsedWidth) * root.bannerMix
 
@@ -331,7 +339,7 @@ PanelWindow {
 
     readonly property real drawerHeight: Core.Theme.pillHeight + 82
 
-    readonly property real targetWidth: root.popupShape ? root.activeLauncher.cardWidth : (root.mediaDrawerOpen ? root.drawerWidth : root.barContentWidth)
+    readonly property real targetWidth: root.popupShape ? root.activeLauncher.cardWidth : (root.mediaDrawerOpen ? Math.max(root.barContentWidth, root.collapsedBarWidth + (root.drawerWidth - root.collapsedBarWidth) * root.reveal) : root.barContentWidth)
 
     readonly property real targetHeight: root.popupShape ? root.activeLauncher.viewHeight : (root.mediaDrawerOpen ? root.drawerHeight : Core.Theme.pillHeight)
 
@@ -402,7 +410,7 @@ PanelWindow {
 
         Behavior on height {
             NumberAnimation {
-                duration: (!root.launcherOpen && !root.closing) ? Core.Theme.barRevealDuration : root.morphDuration
+                duration: (!root.launcherOpen && !root.closing) ? (root.mediaDrawerOpen ? Core.Theme.barRevealDuration : Core.Theme.barHideDuration) : root.morphDuration
                 easing.type: Easing.OutQuint
             }
         }
@@ -652,7 +660,7 @@ PanelWindow {
             }
         }
 
-        // HOVER MEDIA DRAWER
+        // HOVER MEDIA DRAWER (ytm-rs)
 
         Item {
             id: mediaDrawer
@@ -747,7 +755,7 @@ PanelWindow {
 
                     Text {
                         Layout.fillWidth: true
-                        text: Services.MprisService.artist !== "" ? Services.MprisService.artist : (Services.MprisService.identity !== "" ? Services.MprisService.identity : "Media")
+                        text: Services.MprisService.artist !== "" ? Services.MprisService.artist : "ytm-rs"
                         color: Core.Theme.textSecondary
                         font.family: Core.Theme.fontFamily
                         font.pixelSize: Core.Theme.fontSizeSmall + 1

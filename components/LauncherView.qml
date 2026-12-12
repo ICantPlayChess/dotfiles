@@ -73,6 +73,8 @@ Item {
     readonly property int cardMaxHeight: Core.Theme.launcherMaxHeight
 
     property int columns: 1
+    property bool horizontalMode: false
+    property int carouselHeight: 220
     property int selectedIndex: 0
     property Component contentComponent: null
 
@@ -93,7 +95,7 @@ Item {
 
     // The height Bar animates its surface to. Not animated here: a second
     // animation on the same dimension is what made the old popup look unstable.
-    readonly property int viewHeight: Math.max(root.cardMinHeight, Math.min(root.cardMaxHeight, root.targetCardHeight))
+    readonly property int viewHeight: root.horizontalMode ? (root.headerHeight + root.separatorHeight + root.contentMargins + root.carouselHeight) : Math.max(root.cardMinHeight, Math.min(root.cardMaxHeight, root.targetCardHeight))
 
     readonly property bool open: Core.PopupManager.isOpen(root.launcherId)
 
@@ -151,7 +153,7 @@ Item {
     function keepInView() {
         const view = root.contentView;
 
-        if (!view || root.itemCount <= 0)
+        if (!view || root.itemCount <= 0 || root.horizontalMode)
             return;
 
         const pitch = Math.max(1, root.rowExtent);
@@ -242,7 +244,8 @@ Item {
         acceptedButtons: Qt.NoButton
 
         onWheel: function (event) {
-            root.wheelSelect(event.angleDelta.y);
+            const delta = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y) ? event.angleDelta.x : event.angleDelta.y;
+            root.wheelSelect(delta);
             event.accepted = true;
         }
     }
@@ -428,6 +431,20 @@ Item {
                     }
 
                     const ctrl = (event.modifiers & Qt.ControlModifier) !== 0;
+
+                    if (root.horizontalMode && ((input.text.length === 0 && event.modifiers === Qt.NoModifier) || ctrl)) {
+                        if (event.key === Qt.Key_Left) {
+                            root.move(-1);
+                            event.accepted = true;
+                            return;
+                        }
+
+                        if (event.key === Qt.Key_Right) {
+                            root.move(1);
+                            event.accepted = true;
+                            return;
+                        }
+                    }
 
                     if (event.key === Qt.Key_Down || (ctrl && event.key === Qt.Key_N) || (ctrl && event.key === Qt.Key_J)) {
                         root.move(root.columns);

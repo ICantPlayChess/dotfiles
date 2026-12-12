@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../core" as Core
 
 // Sunflower Theme Service
 
@@ -13,6 +14,7 @@ QtObject {
     readonly property string sunflowerDirectory: root.home + "/.config/sunflower"
     readonly property string switcherPath: root.home + "/.local/bin/sunflower-theme"
     readonly property string syncScriptPath: root.home + "/.config/quickshell/scripts/sync-terminal-theme.py"
+    readonly property string autoScriptPath: root.home + "/.config/quickshell/scripts/generate-auto-theme.py"
 
     // Sources
 
@@ -111,6 +113,20 @@ QtObject {
             });
         }
 
+        // Pin "auto" at index 0 (top of the Theme Picker list).
+        const autoIdx = out.findIndex(function (t) { return t.id === "auto"; });
+        if (autoIdx > 0) {
+            const autoItem = out.splice(autoIdx, 1)[0];
+            out.unshift(autoItem);
+        } else if (autoIdx === -1) {
+            const autoEntry = entries["auto"];
+            out.unshift({
+                "id": "auto",
+                "name": "Auto",
+                "colors": (autoEntry && autoEntry.colors) ? autoEntry.colors : ({})
+            });
+        }
+
         return out;
     }
 
@@ -180,9 +196,46 @@ QtObject {
 
     Component.onCompleted: root.syncTerminalTheme(root.activeId)
 
+    property Connections wallpaperConnections: Connections {
+        target: WallpaperService
+
+        function onCurrentChanged() {
+            if (root.activeId !== "auto")
+                return;
+            if (!WallpaperService.current || WallpaperService.current.length === 0)
+                return;
+
+            Quickshell.execDetached([
+                "sh",
+                "-c",
+                "python3 \"$1\" \"$2\" && python3 \"$3\" auto",
+                "sh",
+                root.autoScriptPath,
+                WallpaperService.current,
+                root.syncScriptPath
+            ]);
+        }
+    }
+
     function apply(themeId) {
         if (!themeId || themeId.length === 0)
             return;
+
+        if (themeId === "auto") {
+            Quickshell.execDetached([
+                "sh",
+                "-c",
+                "python3 \"$1\" \"$2\" && \"$3\" auto && python3 \"$4\" auto",
+                "sh",
+                root.autoScriptPath,
+                WallpaperService.current || "",
+                root.switcherPath,
+                root.syncScriptPath
+            ]);
+            Core.Theme.themeFile.reload();
+            return;
+        }
+
         Quickshell.execDetached([root.switcherPath, themeId]);
     }
 }

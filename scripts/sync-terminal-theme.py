@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import colorsys
 import json
 import os
 import re
@@ -432,6 +433,28 @@ def signal_nvim() -> None:
     subprocess.run(["pkill", "-USR1", "-x", "nvim"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
+    h = hex_color.lstrip("#")
+    if len(h) == 8:
+        h = h[2:]
+    if len(h) != 6:
+        return 18, 23, 33
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _luminance(hex_color: str) -> float:
+    r, g, b = _hex_to_rgb(hex_color)
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+
+
+def _step_lightness(hex_color: str, delta_l: float) -> str:
+    r, g, b = _hex_to_rgb(hex_color)
+    h, l, s = colorsys.rgb_to_hls(r / 255.0, g / 255.0, b / 255.0)
+    nl = max(0.02, min(0.95, l + delta_l))
+    nr, ng, nb = colorsys.hls_to_rgb(h, nl, s)
+    return "#{:02X}{:02X}{:02X}".format(int(round(nr * 255)), int(round(ng * 255)), int(round(nb * 255)))
+
+
 def _hex_to_rgba(hex_color: str, alpha: float) -> str:
     h = hex_color.lstrip("#")
     if len(h) == 8:
@@ -444,7 +467,6 @@ def _hex_to_rgba(hex_color: str, alpha: float) -> str:
 
 def write_firefox_theme(theme_id: str, theme_data: dict) -> None:
     colors = theme_data.get("colors", {})
-    ui = theme_data.get("ui", {})
 
     bg = colors.get("background", "#121721")
     bg_dark = colors.get("backgroundDark", bg)
@@ -458,19 +480,25 @@ def write_firefox_theme(theme_id: str, theme_data: dict) -> None:
     accent = colors.get("accent", "#5b8def")
     accent_fg = colors.get("accentForeground", bg_dark)
 
-    glass_opacity = float(ui.get("glassOpacity", 0.78))
-    surface_opacity = min(0.92, max(0.55, glass_opacity + 0.08))
+    # Pick the darkest tinted base color for the empty titlebar/tab-strip,
+    # keeping high opacity (0.96) so the desktop wallpaper never washes it out.
+    darkest_candidate = bg_dark if _luminance(bg_dark) <= _luminance(bg) else bg
+    frame_base = _step_lightness(darkest_candidate, -0.03) if _luminance(darkest_candidate) > 0.04 else darkest_candidate
+    toolbar_base = _step_lightness(frame_base, 0.07)
+    surface_base = surface if _luminance(surface) > _luminance(toolbar_base) else _step_lightness(frame_base, 0.11)
 
     payload = {
         "themeId": theme_id,
         "colors": {
-            "frame": _hex_to_rgba(bg_dark, glass_opacity),
-            "frame_inactive": _hex_to_rgba(bg_dark, glass_opacity),
+            "frame": _hex_to_rgba(frame_base, 0.96),
+            "frame_inactive": _hex_to_rgba(frame_base, 0.96),
             "tab_background_text": fg_muted,
-            "toolbar": _hex_to_rgba(bg, glass_opacity),
+            "toolbar": _hex_to_rgba(toolbar_base, 0.95),
             "toolbar_text": fg,
-            "toolbar_field": _hex_to_rgba(surface, surface_opacity),
+            "toolbar_field": _hex_to_rgba(surface_base, 0.96),
+            "toolbar_field_focus": surface_base,
             "toolbar_field_text": fg,
+            "toolbar_field_text_focus": fg,
             "toolbar_field_border": border,
             "toolbar_field_border_focus": accent,
             "toolbar_field_highlight": accent,
@@ -478,7 +506,7 @@ def write_firefox_theme(theme_id: str, theme_data: dict) -> None:
             "toolbar_top_separator": border,
             "toolbar_bottom_separator": border,
             "toolbar_vertical_separator": separator,
-            "tab_selected": _hex_to_rgba(surface, surface_opacity),
+            "tab_selected": _hex_to_rgba(surface_base, 0.96),
             "tab_text": fg,
             "tab_line": accent,
             "tab_loading": accent,
@@ -486,15 +514,15 @@ def write_firefox_theme(theme_id: str, theme_data: dict) -> None:
             "icons_attention": accent,
             "button_background_hover": surface_hover,
             "button_background_active": surface_active,
-            "popup": surface,
+            "popup": surface_base,
             "popup_text": fg,
             "popup_border": border,
             "popup_highlight": accent,
             "popup_highlight_text": accent_fg,
-            "ntp_background": _hex_to_rgba(bg, glass_opacity),
-            "ntp_card_background": _hex_to_rgba(surface, surface_opacity),
+            "ntp_background": _hex_to_rgba(toolbar_base, 0.95),
+            "ntp_card_background": _hex_to_rgba(surface_base, 0.96),
             "ntp_text": fg,
-            "sidebar": bg,
+            "sidebar": toolbar_base,
             "sidebar_text": fg,
             "sidebar_border": border,
             "sidebar_highlight": accent,

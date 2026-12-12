@@ -5,7 +5,7 @@ import "../components" as Components
 import "../core" as Core
 import "../services" as Services
 
-// Wallpaper Picker
+// Wallpaper Picker (Horizontal Carousel attached to Dynamic Island)
 
 Components.LauncherView {
     id: launcher
@@ -14,12 +14,14 @@ Components.LauncherView {
     promptIcon: Core.Icons.image
     placeholder: "Search wallpapers"
 
-    cardWidth: 760
+    cardWidth: 780
+    horizontalMode: true
+    carouselHeight: 210
+    contentMargins: 16
+    columns: 1
 
-    columns: 3
-
-    // The wheel and h/j/k/l move the selection only -- nothing is applied
-    // until Enter, so travelling through the grid is free.
+    // The wheel, Left/Right, Up/Down, and h/j/k/l move the carousel focus;
+    // Enter or click applies the selected wallpaper.
     vimNavigation: true
 
     readonly property var results: Services.WallpaperService.search(launcher.query)
@@ -28,8 +30,18 @@ Components.LauncherView {
 
     counterText: Services.WallpaperService.scanning ? "scanning" : (launcher.query.length === 0 ? launcher.results.length + " wallpapers" : launcher.results.length + " of " + Services.WallpaperService.count)
 
-    // Wallpapers are dropped into ~/Pictures/Wallpapers by hand, so rescan on every open rather than trusting a cached list.
-    onDidOpen: Services.WallpaperService.refresh()
+    onDidOpen: {
+        Services.WallpaperService.refresh();
+        const cur = Services.WallpaperService.current;
+        if (cur && cur.length > 0) {
+            for (let i = 0; i < launcher.results.length; i++) {
+                if (launcher.results[i].path === cur) {
+                    launcher.selectedIndex = i;
+                    break;
+                }
+            }
+        }
+    }
 
     onAccepted: {
         const item = launcher.results[launcher.selectedIndex];
@@ -57,21 +69,29 @@ Components.LauncherView {
     }
 
     contentComponent: Component {
-        GridView {
-            id: grid
+        ListView {
+            id: carousel
+
+            readonly property int itemWidth: 264
+            readonly property int itemHeight: Math.max(150, height - 8)
 
             model: launcher.results
             currentIndex: launcher.selectedIndex
 
+            orientation: ListView.Horizontal
+            layoutDirection: Qt.LeftToRight
+            spacing: 10
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
-
             interactive: false
 
-            cellWidth: Math.floor(width / launcher.columns)
-            cellHeight: Math.round(cellWidth * 0.70)
+            highlightRangeMode: ListView.StrictlyEnforceRange
+            preferredHighlightBegin: Math.max(0, Math.round((width - carousel.itemWidth) / 2))
+            preferredHighlightEnd: Math.max(carousel.itemWidth, Math.round((width + carousel.itemWidth) / 2))
+            highlightMoveDuration: 240
+            highlightMoveVelocity: -1
 
-            onCurrentIndexChanged: grid.positionViewAtIndex(grid.currentIndex, GridView.Contain)
+            Component.onCompleted: launcher.registerView(carousel)
+            Component.onDestruction: launcher.registerView(null)
 
             Text {
                 anchors.centerIn: parent
@@ -90,50 +110,36 @@ Components.LauncherView {
                 required property var modelData
                 required property int index
 
-                width: grid.cellWidth
-                height: grid.cellHeight
+                width: carousel.itemWidth
+                height: carousel.height
 
                 readonly property bool selected: cell.index === launcher.selectedIndex
                 readonly property bool applied: Services.WallpaperService.current === cell.modelData.path
 
-                // The selected tile grows past its own cell, so it has to paint
-                // over its neighbours.
                 z: cell.selected ? 3 : (cell.applied ? 1 : 0)
 
                 Rectangle {
                     id: tile
 
-                    anchors.fill: parent
+                    width: carousel.itemWidth
+                    height: carousel.itemHeight
+                    anchors.centerIn: parent
 
-                    // Headroom for the zoom. The selected tile grows past its
-                    // own cell and the grid clips, so without a wider gutter
-                    // the outer columns would get shaved flat as they scale.
-                    anchors.margins: 8
-
-                    // Rounded to match the rows in the battery popup.
-                    radius: Core.Theme.radiusRow
-
+                    radius: Core.Theme.radiusLarge
                     color: Core.Theme.surfaceGlass
                     clip: true
+                    antialiasing: true
 
-                    // Zoom on selection, now sized so it actually fits. The
-                    // tile is 237px inside a 253px cell, so it can only gain
-                    // 8px per side before the grid's clip shaves it; 1.06 gains
-                    // 7.1. At 1.10 it wanted 11.9 and got cut off, which is the
-                    // same thing that was going wrong in the theme list.
-                    scale: cell.selected ? 1.06 : 1.0
+                    scale: cell.selected ? 1.0 : 0.82
 
                     Behavior on scale {
                         NumberAnimation {
-                            duration: 260
+                            duration: 240
                             easing.type: Easing.OutQuint
                         }
                     }
 
-                    // Everything else sits back rather than merely losing its
-                    // border. Half the sense of depth comes from this, not from
-                    // the scale.
-                    opacity: cell.selected ? 1.0 : 0.72
+                    opacity: cell.selected ? 1.0 : 0.62
 
                     Behavior on opacity {
                         NumberAnimation {
@@ -159,21 +165,16 @@ Components.LauncherView {
 
                         asynchronous: true
                         cache: true
-                        sourceSize.width: 480
+                        sourceSize.width: 520
 
                         fillMode: Image.PreserveAspectCrop
                         source: "file://" + cell.modelData.path
 
-                        // A second, slower zoom inside the frame, and the one
-                        // doing most of the work now: the picture pushes well
-                        // past the edges of its own tile, so the crop opens up
-                        // as you land on it. Two speeds is what separates this
-                        // from a tile that simply got bigger.
-                        scale: cell.selected ? 1.16 : 1.0
+                        scale: cell.selected ? 1.08 : 1.0
 
                         Behavior on scale {
                             NumberAnimation {
-                                duration: 420
+                                duration: 360
                                 easing.type: Easing.OutQuint
                             }
                         }
@@ -194,20 +195,18 @@ Components.LauncherView {
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
 
-                        height: 26
+                        height: 28
                         color: Core.Theme.surfaceGlass
 
                         Row {
                             anchors.left: parent.left
-                            anchors.leftMargin: 8
+                            anchors.leftMargin: 10
                             anchors.right: parent.right
-                            anchors.rightMargin: 8
+                            anchors.rightMargin: 10
                             anchors.verticalCenter: parent.verticalCenter
 
                             spacing: 6
 
-                            // Applied-wallpaper tick, matching the marker the
-                            // battery popup puts on the live power profile.
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
 
