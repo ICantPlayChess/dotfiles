@@ -472,13 +472,47 @@ PanelWindow {
                     visible: !Core.OsdController.greetingActive && status === Image.Ready && source !== ""
                 }
 
-                Rectangle {
+                Canvas {
+                    id: unlockedIcon
                     anchors.centerIn: parent
                     visible: Core.OsdController.greetingActive
-                    width: 8
-                    height: 8
-                    radius: 4
-                    color: Core.Theme.accent
+                    width: 14
+                    height: 14
+                    antialiasing: false
+
+                    readonly property color iconColor: Core.Theme.accent
+                    onIconColorChanged: requestPaint()
+
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        ctx.imageSmoothingEnabled = false;
+                        ctx.clearRect(0, 0, width, height);
+                        ctx.fillStyle = iconColor;
+                        const grid = [
+                            "....######....",
+                            "...##....##...",
+                            "...##....##...",
+                            "...##.........",
+                            "...##.........",
+                            "..............",
+                            "..##########..",
+                            "..##########..",
+                            "..####..####..",
+                            "..####..####..",
+                            "..##########..",
+                            "..##########..",
+                            "..##########..",
+                            ".............."
+                        ];
+                        for (let r = 0; r < grid.length; r++) {
+                            const line = grid[r];
+                            for (let c = 0; c < line.length; c++) {
+                                if (line.charAt(c) === "#")
+                                    ctx.fillRect(c, r, 1, 1);
+                            }
+                        }
+                    }
                 }
 
                 Text {

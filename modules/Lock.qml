@@ -375,6 +375,18 @@ Scope {
             id: surface
             color: Core.Theme.backgroundDark
 
+            Item {
+                id: lockStage
+                anchors.fill: parent
+                opacity: surface.visible ? 1.0 : 0.0
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 240
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
             readonly property color subtleBorder: Qt.rgba(Core.Theme.foreground.r, Core.Theme.foreground.g, Core.Theme.foreground.b, 0.12)
 
             // Active MPRIS player (supports Firefox/Chromium YouTube, Spotify, YTM, etc.)
@@ -1159,7 +1171,14 @@ Scope {
                 anchors.rightMargin: surface.audioActive ? 28 : 96
                 height: 124
                 z: 1
-                opacity: 0.75
+                opacity: surface.audioActive ? 0.85 : 0.45
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 240
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 Behavior on anchors.rightMargin {
                     NumberAnimation {
@@ -1189,7 +1208,7 @@ Scope {
                                 radius: 2
 
                                 gradient: Gradient {
-                                    GradientStop { position: 0.0; color: Core.Theme.accentActive }
+                                    GradientStop { position: 0.0; color: Qt.lighter(Core.Theme.accentHover, 1.15) }
                                     GradientStop { position: 1.0; color: Core.Theme.accent }
                                 }
 
@@ -1350,6 +1369,7 @@ Scope {
                         }
                     }
                 }
+            }
             }
         }
     }
