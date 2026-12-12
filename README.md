@@ -14,7 +14,7 @@
 
 | App Launcher | Theme Picker | Wallpaper Picker |
 | :---: | :---: | :---: |
-| ![App Launcher](assets/screenshots/launcher.png) | ![Theme Picker](assets/screenshots/theme-picker.png) | ![Wallpaper Picker](assets/screenshots/wallpaper-picker.png) |
+| ![App Launcher](assets/screenshots/launcher.png) | ![Theme Picker](assets/screenshots/theme-picker.png?raw=true&v=2) | ![Wallpaper Picker](assets/screenshots/wallpaper-picker.png?raw=true&v=2) |
 
 | Emoji Picker | Lockscreen |
 | :---: | :---: |
