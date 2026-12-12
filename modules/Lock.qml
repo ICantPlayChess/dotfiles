@@ -442,7 +442,7 @@ Scope {
             Image {
                 id: wallpaperBg
                 anchors.fill: parent
-                source: Services.WallpaperService.current !== "" ? ("file://" + Services.WallpaperService.current) : ""
+                source: Services.WallpaperService.current !== "" ? ("file://" + Services.WallpaperService.previewPath(Services.WallpaperService.current)) : ""
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 visible: false

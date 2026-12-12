@@ -170,7 +170,7 @@ Components.LauncherView {
                         sourceSize.width: 520
 
                         fillMode: Image.PreserveAspectCrop
-                        source: "file://" + cell.modelData.path
+                        source: "file://" + (cell.modelData.thumbPath || cell.modelData.path)
 
                         scale: cell.selected ? 1.08 : 1.0
 

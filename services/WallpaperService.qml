@@ -12,10 +12,33 @@ QtObject {
     readonly property string home: Quickshell.env("HOME")
     readonly property string wallpaperDirectory: root.home + "/Pictures/Wallpapers"
     readonly property string statePath: root.home + "/.cache/sunflower/current-wallpaper"
+    readonly property string thumbCacheDir: root.home + "/.cache/quickshell/wallpaper-thumbs"
 
     property bool scanning: false
     property string error: ""
     property var wallpapers: []
+
+    function isVideoPath(path) {
+        if (!path)
+            return false
+
+        const lower = path.toLowerCase()
+        return lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".mkv")
+    }
+
+    function thumbPathFor(path) {
+        if (!path || path.length === 0)
+            return ""
+
+        return root.thumbCacheDir + "/" + Qt.md5(path) + ".jpg"
+    }
+
+    function previewPath(path) {
+        if (!path || path.length === 0)
+            return ""
+
+        return root.isVideoPath(path) ? root.thumbPathFor(path) : path
+    }
 
     // Applied wallpaper
 
@@ -41,9 +64,10 @@ QtObject {
         command: [
             "sh",
             "-c",
-            "find \"$1\" -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.gif' \\) -printf '%f\\t%p\\n' 2>/dev/null | sort -f",
+            "mkdir -p \"$2\"; find \"$1\" -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.webm' -o -iname '*.mkv' \\) -printf '%f\\t%p\\n' 2>/dev/null | sort -f | while IFS='\t' read -r name path; do lower=$(printf '%s' \"$path\" | tr '[:upper:]' '[:lower:]'); case \"$lower\" in *.mp4|*.webm|*.mkv) hash=$(printf '%s' \"$path\" | md5sum | cut -d' ' -f1); thumb=\"$2/$hash.jpg\"; if [ ! -f \"$thumb\" ] || [ \"$path\" -nt \"$thumb\" ]; then ffmpeg -nostdin -y -loglevel error -ss 00:00:01 -i \"$path\" -vframes 1 -q:v 3 \"$thumb\" </dev/null 2>/dev/null || ffmpeg -nostdin -y -loglevel error -ss 00:00:00 -i \"$path\" -vframes 1 -q:v 3 \"$thumb\" </dev/null 2>/dev/null || true; fi ;; esac; printf '%s\\t%s\\n' \"$name\" \"$path\"; done",
             "sh",
-            root.wallpaperDirectory
+            root.wallpaperDirectory,
+            root.thumbCacheDir
         ]
 
         stdout: StdioCollector {
@@ -87,10 +111,13 @@ QtObject {
 
             const name = line.substring(0, tab)
             const path = line.substring(tab + 1)
+            const isVideo = root.isVideoPath(path)
 
             out.push({
                 "name": name,
                 "path": path,
+                "thumbPath": isVideo ? root.thumbPathFor(path) : path,
+                "isVideo": isVideo,
                 "label": name.replace(/\.[^.]+$/, "")
             })
         }
@@ -125,13 +152,43 @@ QtObject {
         if (!path || path.length === 0)
             return
 
+        if (root.isVideoPath(path)) {
+            Quickshell.execDetached([
+                "sh",
+                "-c",
+                "mkdir -p \"$(dirname \"$2\")\"; pkill -x mpvpaper 2>/dev/null || true; i=0; while pgrep -x mpvpaper >/dev/null 2>&1 && [ \"$i\" -lt 10 ]; do sleep 0.05; i=$((i + 1)); done; nohup mpvpaper -o \"no-audio loop hwdec=auto\" '*' \"$1\" >/dev/null 2>&1 & printf '%s\\n' \"$1\" > \"$2\"",
+                "sh",
+                path,
+                root.statePath
+            ])
+            return
+        }
+
         Quickshell.execDetached([
             "sh",
             "-c",
-            "mkdir -p \"$(dirname \"$2\")\" && awww img \"$1\" --transition-type grow --transition-pos 0.5,0.5 --transition-duration 0.6 --transition-fps 60 && printf '%s\\n' \"$1\" > \"$2\"",
+            "pkill -x mpvpaper 2>/dev/null || true; mkdir -p \"$(dirname \"$2\")\" && awww img \"$1\" --transition-type grow --transition-pos 0.5,0.5 --transition-duration 0.6 --transition-fps 60 && printf '%s\\n' \"$1\" > \"$2\"",
             "sh",
             path,
             root.statePath
         ])
+    }
+
+    Component.onCompleted: {
+        const cur = root.current
+        if (!cur || cur.length === 0)
+            return
+
+        if (root.isVideoPath(cur)) {
+            Quickshell.execDetached([
+                "sh",
+                "-c",
+                "if [ -f \"$1\" ] && ! pgrep -x mpvpaper >/dev/null 2>&1; then nohup mpvpaper -o \"no-audio loop hwdec=auto\" '*' \"$1\" >/dev/null 2>&1 & fi",
+                "sh",
+                cur
+            ])
+        } else {
+            Quickshell.execDetached(["sh", "-c", "pkill -x mpvpaper 2>/dev/null || true"])
+        }
     }
 }

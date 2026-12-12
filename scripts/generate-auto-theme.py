@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import colorsys
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HOME = Path.home()
@@ -17,6 +19,8 @@ THEMES_LIST = SUNFLOWER_DIR / "themes.list"
 THEMES_JSON = SUNFLOWER_DIR / "themes.json"
 WALLPAPER_STATE = HOME / ".cache" / "sunflower" / "current-wallpaper"
 AUTO_THEME_PATH = THEMES_DIR / "auto.json"
+THUMB_CACHE_DIR = HOME / ".cache" / "quickshell" / "wallpaper-thumbs"
+VIDEO_EXTENSIONS = {".mp4", ".webm", ".mkv"}
 
 
 def _clamp(v: float, lo: float = 0.0, hi: float = 1.0) -> float:
@@ -295,6 +299,62 @@ def ensure_auto_registered(theme_payload: dict) -> None:
             os.replace(tmp, THEMES_JSON)
 
 
+def _extract_video_frame(video: Path, output: Path) -> bool:
+    for timestamp in ("00:00:01", "00:00:00"):
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-ss",
+                    timestamp,
+                    "-i",
+                    str(video),
+                    "-vframes",
+                    "1",
+                    "-q:v",
+                    "3",
+                    str(output),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=15,
+            )
+            if output.is_file() and output.stat().st_size > 0:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _resolve_image_source(wallpaper: Path) -> tuple[Path | None, Path | None]:
+    if wallpaper.suffix.lower() not in VIDEO_EXTENSIONS:
+        return wallpaper, None
+
+    digest = hashlib.md5(str(wallpaper).encode("utf-8")).hexdigest()
+    cached_thumb = THUMB_CACHE_DIR / f"{digest}.jpg"
+    try:
+        if cached_thumb.is_file() and cached_thumb.stat().st_mtime >= wallpaper.stat().st_mtime:
+            return cached_thumb, None
+        THUMB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        if _extract_video_frame(wallpaper, cached_thumb):
+            return cached_thumb, None
+    except Exception:
+        pass
+
+    fd, tmp_name = tempfile.mkstemp(prefix="qs-auto-theme-", suffix=".jpg", dir="/tmp")
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    if _extract_video_frame(wallpaper, tmp_path):
+        return tmp_path, tmp_path
+
+    tmp_path.unlink(missing_ok=True)
+    return None, None
+
+
 def main() -> int:
     wallpaper_arg = sys.argv[1].strip() if len(sys.argv) > 1 else ""
     if not wallpaper_arg and WALLPAPER_STATE.is_file():
@@ -305,7 +365,13 @@ def main() -> int:
     name = "default"
     if wallpaper and wallpaper.is_file():
         name = wallpaper.name
-        palette = _palette_from_matugen(wallpaper) or _palette_from_pillow(wallpaper)
+        image_source, temp_frame = _resolve_image_source(wallpaper)
+        try:
+            if image_source is not None and image_source.is_file():
+                palette = _palette_from_matugen(image_source) or _palette_from_pillow(image_source)
+        finally:
+            if temp_frame is not None:
+                temp_frame.unlink(missing_ok=True)
 
     if palette is None:
         palette = {

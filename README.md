@@ -50,7 +50,7 @@
   - `AppLauncher.qml` (`services/AppsService.qml`)
   - `Clipboard.qml` (`services/ClipboardService.qml`)
   - `ThemePicker.qml` (`services/ThemeService.qml`)
-  - `WallpaperPicker.qml` (`services/WallpaperService.qml`): Horizontal `ListView` carousel (`boundaryWrap: true`, `300 ms` wheel boundary cooldown, centered focus scaling `1.0` vs `0.82`, Left/Right/Up/Down/Vim/wheel navigation, applies via `awww`).
+  - `WallpaperPicker.qml` (`services/WallpaperService.qml`): Horizontal `ListView` carousel (`boundaryWrap: true`, `300 ms` wheel boundary cooldown, centered focus scaling `1.0` vs `0.82`, Left/Right/Up/Down/Vim/wheel navigation); applies static images via `awww` and live `.mp4`/`.webm`/`.mkv` video wallpapers via `mpvpaper` with cached `ffmpeg` thumbnails.
   - `EmojiPicker.qml` (`services/EmojiService.qml` + `assets/emoji.json`): Shortcode alias search (`:` stripped, exact/prefix/substring ranking) and direct typing (`wtype` on Wayland, `wl-copy` + `Ctrl+V` + clipboard restore on XWayland, or copy-only).
 
 ### Lockscreen (`modules/Lock.qml`)
@@ -60,7 +60,7 @@
 ### Theme System & Sync
 - **Palette Reader (`core/Theme.qml`)**: Reads `~/.config/sunflower/active-theme` and `~/.config/sunflower/themes/<id>.json`, supporting `ui.borderColor`, `ui.glassOpacity`, `ui.surfaceGlassColor`, and `ui.surfaceGlassHoverColor`.
 - **Bundled Palettes (`themes/`)**: `mystical-blue.json` and `monochrome.json`.
-- **Dynamic `Auto` Theme (`scripts/generate-auto-theme.py` + `services/ThemeService.qml`)**: Pinned at index `0` of the Theme Picker; extracts a dark palette from the active wallpaper (`matugen` with `Pillow` fallback) into `~/.config/sunflower/themes/auto.json` and regenerates automatically on `WallpaperService.current` changes while `auto` is active.
+- **Dynamic `Auto` Theme (`scripts/generate-auto-theme.py` + `services/ThemeService.qml`)**: Pinned at index `0` of the Theme Picker; extracts a dark palette from the active wallpaper (`matugen` with `Pillow` fallback, using `ffmpeg` frame extraction for `.mp4`/`.webm`/`.mkv` video wallpapers) into `~/.config/sunflower/themes/auto.json` and regenerates automatically on `WallpaperService.current` changes while `auto` is active.
 - **Cross-App Sync (`scripts/sync-terminal-theme.py`)**: Triggered by `ThemeService.qml` on active theme change:
   - **Firefox (`firefox-live-theme/` + `~/.cache/quickshell/firefox-theme.json`)**: Native-messaging host (`host.py`) streams theme JSON (`0.96` opacity darkest-tinted `frame`, stepped `toolbar`/`tab_selected`) to the WebExtension (`extension/manifest.json` with `data_collection_permissions: { required: ["none"] }`, `extension/background.js` calling `browser.theme.update()`). Packaged archive at `firefox-live-theme/quickshell-live-theme.xpi`.
   - **Fastfetch** (`~/.config/fastfetch/config.jsonc`)
@@ -88,7 +88,7 @@
 
 - `quickshell`, Qt6 (`qt6-declarative`, `qt6-wayland`, `qt6-5compat` / `QtQuick.Effects`)
 - Fonts: `Departure Mono`, `Ndot 57`, `JetBrainsMono Nerd Font`, `Inter`, `Noto Color Emoji`
-- System tools: `awww`, `cava`, `brightnessctl`, `wireplumber` (`wpctl`), `networkmanager` (`nmcli`), `bluez`, `wl-clipboard`, `wtype`, `python3`
+- System tools: `awww`, `mpvpaper`, `ffmpeg`, `cava`, `brightnessctl`, `wireplumber` (`wpctl`), `networkmanager` (`nmcli`), `bluez`, `wl-clipboard`, `wtype`, `python3`
 - Optional for `Auto` theme generation: `matugen` or Python `Pillow`
 
 ## Setup & IPC
