@@ -27,21 +27,47 @@ Components.LauncherView {
 
     readonly property var results: Services.WallpaperService.search(launcher.query)
 
+    property bool _syncingSelection: false
+    property bool userNavigated: false
+
+    function syncSelectionToCurrent() {
+        launcher._syncingSelection = true;
+        let target = 0;
+        const cur = Services.WallpaperService.current;
+        if (cur && cur.length > 0) {
+            for (let i = 0; i < launcher.results.length; i++) {
+                if (launcher.results[i].path === cur) {
+                    target = i;
+                    break;
+                }
+            }
+        }
+        launcher.selectedIndex = launcher.results.length > 0 ? Math.max(0, Math.min(launcher.results.length - 1, target)) : 0;
+        launcher._syncingSelection = false;
+    }
+
+    onSelectedIndexChanged: {
+        if (launcher.open && !launcher._syncingSelection)
+            launcher.userNavigated = true;
+    }
+
+    Connections {
+        target: Services.WallpaperService
+
+        function onWallpapersChanged() {
+            if (launcher.open && launcher.query.length === 0 && !launcher.userNavigated)
+                launcher.syncSelectionToCurrent();
+        }
+    }
+
     itemCount: launcher.results.length
 
     counterText: Services.WallpaperService.scanning ? "scanning" : (launcher.query.length === 0 ? launcher.results.length + " wallpapers" : launcher.results.length + " of " + Services.WallpaperService.count)
 
     onDidOpen: {
+        launcher.userNavigated = false;
+        launcher.syncSelectionToCurrent();
         Services.WallpaperService.refresh();
-        const cur = Services.WallpaperService.current;
-        if (cur && cur.length > 0) {
-            for (let i = 0; i < launcher.results.length; i++) {
-                if (launcher.results[i].path === cur) {
-                    launcher.selectedIndex = i;
-                    break;
-                }
-            }
-        }
     }
 
     onAccepted: {
@@ -75,6 +101,18 @@ Components.LauncherView {
 
             readonly property int itemWidth: 264
             readonly property int itemHeight: Math.max(150, height - 8)
+            readonly property int sideMargin: Math.max(0, Math.round((width - carousel.itemWidth) / 2))
+
+            property bool needsInitialSnap: true
+
+            function snapToSelection() {
+                if (carousel.count <= 0 || carousel.width <= 0)
+                    return;
+
+                const target = Math.max(0, Math.min(carousel.count - 1, launcher.selectedIndex));
+                carousel.positionViewAtIndex(target, ListView.Center);
+                carousel.needsInitialSnap = false;
+            }
 
             model: launcher.results
             currentIndex: launcher.selectedIndex
@@ -82,17 +120,32 @@ Components.LauncherView {
             orientation: ListView.Horizontal
             layoutDirection: Qt.LeftToRight
             spacing: 10
+            leftMargin: carousel.sideMargin
+            rightMargin: carousel.sideMargin
             clip: true
             interactive: false
             boundsBehavior: Flickable.StopAtBounds
 
             highlightRangeMode: ListView.StrictlyEnforceRange
-            preferredHighlightBegin: Math.max(0, Math.round((width - carousel.itemWidth) / 2))
-            preferredHighlightEnd: Math.max(carousel.itemWidth, Math.round((width + carousel.itemWidth) / 2))
+            preferredHighlightBegin: carousel.sideMargin
+            preferredHighlightEnd: carousel.sideMargin + carousel.itemWidth
             highlightMoveDuration: 280
             highlightMoveVelocity: -1
 
-            Component.onCompleted: launcher.registerView(carousel)
+            onWidthChanged: {
+                if (carousel.needsInitialSnap && carousel.width > 0 && carousel.count > 0)
+                    Qt.callLater(carousel.snapToSelection);
+            }
+
+            onCountChanged: {
+                if (carousel.width > 0 && carousel.count > 0 && (carousel.needsInitialSnap || !launcher.userNavigated))
+                    Qt.callLater(carousel.snapToSelection);
+            }
+
+            Component.onCompleted: {
+                launcher.registerView(carousel);
+                Qt.callLater(carousel.snapToSelection);
+            }
             Component.onDestruction: launcher.registerView(null)
 
             Text {
