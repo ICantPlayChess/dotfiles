@@ -20,6 +20,14 @@
 | :---: | :---: |
 | ![Emoji Picker](assets/screenshots/emoji-picker.png) | ![Lockscreen](assets/screenshots/lockscreen.png) |
 
+| Calendar | Battery | Audio |
+| :---: | :---: | :---: |
+| ![Calendar Popup](assets/screenshots/calendar-popup.png) | ![Battery Popup](assets/screenshots/battery-popup.png) | ![Audio Popup](assets/screenshots/audio-popup.png) |
+
+| Performance | Notifications | Bluetooth |
+| :---: | :---: | :---: |
+| ![Performance Popup](assets/screenshots/perf-popup.png) | ![Notifications Popup](assets/screenshots/notifications-popup.png) | ![Bluetooth Popup](assets/screenshots/bluetooth-popup.png) |
+
 ## Upstream Credit
 
 - Core bar primitives, services, and popup architecture are based on [**Sunflower**](https://github.com/subha279/Sunflower) by `subha279`.
@@ -109,5 +117,6 @@
    theme      -> open(), close(), toggle(), apply(themeId)
    emoji      -> open(), close(), toggle()
    clipboard  -> open(), close(), toggle()
+   popup      -> open(id), close()
    lock       -> lock()
    ```

@@ -1,9 +1,11 @@
 //@ pragma UseQApplication
 
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 
 import "components"
+import "core" as Core
 import "modules"
 
 Scope {
@@ -38,4 +40,16 @@ Scope {
     PerfPopup { screen: root.externalScreen; screenAvailable: root.hasExternalScreen }
     Notifications { screen: root.externalScreen; screenAvailable: root.hasExternalScreen }
     Lock {}
+
+    IpcHandler {
+        target: "popup"
+
+        function open(id: string): void {
+            Core.PopupManager.open(id, 960, Core.Theme.barMarginTop + Core.Theme.pillHeight);
+        }
+
+        function close(): void {
+            Core.PopupManager.close();
+        }
+    }
 }
