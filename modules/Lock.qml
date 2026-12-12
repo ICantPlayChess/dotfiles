@@ -111,14 +111,15 @@ Scope {
         "⠛⠒⠛⠉⠉⠀⠀⠀⣴⠟⢃⡴⠛⠋⠀\n" +
         "⠀⠀⠀ ⠀⠀⠀⠀⠛⠛⠋⠁"
 
-    property FileView bootLockFlag: FileView {
+    FileView {
+        id: bootLockFlag
         path: "/tmp/.qs-boot-lock"
         blockLoading: true
         printErrors: false
     }
 
     Component.onCompleted: {
-        if (Quickshell.env("QS_START_LOCKED") === "1" || root.bootLockFlag.loaded) {
+        if (Quickshell.env("QS_START_LOCKED") === "1" || bootLockFlag.loaded) {
             Quickshell.execDetached(["rm", "-f", "/tmp/.qs-boot-lock"]);
             root.lock();
         }
@@ -269,14 +270,15 @@ Scope {
     IpcHandler {
         target: "lock"
 
-        property FileView bootLockFlag: FileView {
+        FileView {
+        id: bootLockFlag
         path: "/tmp/.qs-boot-lock"
         blockLoading: true
         printErrors: false
     }
 
     Component.onCompleted: {
-        if (Quickshell.env("QS_START_LOCKED") === "1" || root.bootLockFlag.loaded) {
+        if (Quickshell.env("QS_START_LOCKED") === "1" || bootLockFlag.loaded) {
             Quickshell.execDetached(["rm", "-f", "/tmp/.qs-boot-lock"]);
             root.lock();
         }
