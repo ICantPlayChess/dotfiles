@@ -82,7 +82,7 @@ DEFAULT_FASTFETCH_MODULES = [
 IMAGE_LOGO_TYPES = {"kitty", "kitty-direct", "sixel", "iterm", "chafa"}
 
 
-def update_fastfetch(primary: str, secondary: str) -> None:
+def update_fastfetch(primary: str, secondary: str, muted_fg: str = "#7c8ca3") -> None:
     FASTFETCH_CONFIG.parent.mkdir(parents=True, exist_ok=True)
     if FASTFETCH_CONFIG.is_file():
         raw = FASTFETCH_CONFIG.read_text(encoding="utf-8")
@@ -104,11 +104,27 @@ def update_fastfetch(primary: str, secondary: str) -> None:
     if not isinstance(logo, dict):
         logo = {}
         data["logo"] = logo
+    cat_ascii = HOME / ".config" / "fastfetch" / "cat-ascii.txt"
     cat_png = HOME / ".config" / "fastfetch" / "logo.png"
     cat_gif = HOME / ".config" / "fastfetch" / "logo.gif"
     cat_img = cat_png if cat_png.is_file() else (cat_gif if cat_gif.is_file() else None)
 
-    if cat_img is not None:
+    if cat_ascii.is_file():
+        data["logo"] = {
+            "type": "file",
+            "source": "~/.config/fastfetch/cat-ascii.txt",
+            "padding": {
+                "top": 1,
+                "left": 2,
+                "right": 3,
+            },
+            "color": {
+                "1": primary,
+                "2": secondary,
+                "3": muted_fg,
+            },
+        }
+    elif cat_img is not None:
         data["logo"] = {
             "type": "kitty",
             "source": str(cat_img),
@@ -133,6 +149,7 @@ def update_fastfetch(primary: str, secondary: str) -> None:
                 logo["color"] = logo_color
             logo_color["1"] = primary
             logo_color["2"] = secondary
+            logo_color["3"] = muted_fg
 
     display = data.setdefault("display", {})
     if not isinstance(display, dict):
@@ -808,8 +825,9 @@ def main() -> int:
 
     primary = colors.get("accent", "#5b8def")
     secondary = colors.get("accentActive") or colors.get("accentHover") or colors.get("info") or primary
+    muted_fg = colors.get("textMuted") or colors.get("textSecondary") or "#7c8ca3"
 
-    update_fastfetch(primary, secondary)
+    update_fastfetch(primary, secondary, muted_fg)
     write_nvim_theme(theme_id, colors)
     write_eww_theme(theme_id, colors)
     write_pywalfox_colors(theme_id, theme_data)

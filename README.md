@@ -14,11 +14,39 @@ Complete, reproducible CachyOS Wayland desktop setup featuring a **Quickshell Dy
 - **Dynamic Theme Sync (`sync-terminal-theme.py`):**
   - **Firefox (Pywalfox):** Dynamically maps active theme accents and surfaces into `~/.cache/wal/colors.json` and triggers `pywalfox update`.
   - **Hyprland Borders:** Generates `config/hypr/config/theme-colors.lua` & `theme-colors.conf` and runs `hyprctl reload` so active/inactive window borders recolor live.
-  - **Terminals & Tools:** Syncs Kitty, Neovim (`theme_sync.lua`), Cava, Fastfetch, Eww, and `wlogout`.
+  - **Terminals & Tools:** Syncs Kitty, Neovim (`theme_sync.lua`), Cava, Fastfetch (theme-colored ASCII cat logo in `config/fastfetch/cat-ascii.txt`), Eww, and `wlogout`.
 - **Compositor-Blurred `wlogout` Power Menu (`SUPER + X`):**
   - Live Hyprland layer blur (`logout_dialog` namespace) with a neutral dark translucent tint + tileable SVG film grain (`grain.svg`), Nothing `Ndot 57` dot-matrix labels, custom 1-bit pixel-art PNG icons, and theme-accent hover/focus glow.
 - **Theme-Matched Lockscreen (`SUPER + L`):**
   - `WlSessionLock` + PAM authentication, `MultiEffect` blurred wallpaper + grain, `Ndot 57` hero clock, MPRIS media dock, privacy-safe notification stack, and a Cava audio visualizer that stays hidden unless media is actively playing.
+
+---
+
+## Screenshots
+
+| Idle Pill | Volume OSD | Post-Unlock Greeting |
+| :---: | :---: | :---: |
+| ![Idle Dynamic Island](assets/screenshots/island-idle.png) | ![Volume OSD](assets/screenshots/island-osd.png) | ![Post-Unlock Greeting](assets/screenshots/island-greeting.png) |
+
+| Compact Media Banner | Expanded Media Drawer | Notification Toasts |
+| :---: | :---: | :---: |
+| ![Compact Media Banner](assets/screenshots/island-media-compact.png) | ![Expanded Media Drawer](assets/screenshots/island-media-expanded.png) | ![Notification Toasts](assets/screenshots/island-notif.png) |
+
+| App Launcher | Theme Picker | Wallpaper Picker |
+| :---: | :---: | :---: |
+| ![App Launcher](assets/screenshots/launcher.png) | ![Theme Picker](assets/screenshots/theme-picker-v2.png) | ![Wallpaper Picker](assets/screenshots/wallpaper-picker-v2.png) |
+
+| Emoji Picker | Lockscreen |
+| :---: | :---: |
+| ![Emoji Picker](assets/screenshots/emoji-picker.png) | ![Lockscreen](assets/screenshots/lockscreen.png) |
+
+| Calendar | Battery | Audio |
+| :---: | :---: | :---: |
+| ![Calendar Popup](assets/screenshots/calendar-popup.png) | ![Battery Popup](assets/screenshots/battery-popup.png) | ![Audio Popup](assets/screenshots/audio-popup.png) |
+
+| Performance | Notifications | Bluetooth |
+| :---: | :---: | :---: |
+| ![Performance Popup](assets/screenshots/perf-popup.png) | ![Notifications Popup](assets/screenshots/notifications-popup.png) | ![Bluetooth Popup](assets/screenshots/bluetooth-popup.png) |
 
 ---
 
@@ -50,6 +78,7 @@ Complete, reproducible CachyOS Wayland desktop setup featuring a **Quickshell Dy
 .
 ├── config/
 │   ├── cava/           # Cava audio visualizer config
+│   ├── fastfetch/      # Fastfetch config & theme-synced ASCII cat logo
 │   ├── fish/           # Fish shell config
 │   ├── hypr/           # Hyprland Lua configs (binds, windowrules, theme-colors)
 │   ├── kitty/          # Kitty terminal config & frosted themes

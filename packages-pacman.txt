@@ -4,6 +4,7 @@ cachyos-fish-config
 cava
 cliphist
 dolphin
+fastfetch
 ffmpegthumbnailer
 ffmpegthumbs
 gst-plugin-pipewire
