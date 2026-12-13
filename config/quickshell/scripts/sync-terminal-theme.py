@@ -91,28 +91,35 @@ def _render_themed_cat_png(logo_png: Path, out_png: Path, colors: dict) -> bool:
     if not logo_png.is_file():
         return False
 
-    primary_rgb = _hex_to_rgb(colors.get("accent", "#5b8def"))
-    secondary_rgb = _hex_to_rgb(colors.get("accentActive") or colors.get("accentHover") or colors.get("info") or "#818cf8")
-    fg_rgb = _hex_to_rgb(colors.get("text", "#e2e8f0"))
+    primary_hex = colors.get("accent", "#5b8def")
+    primary_rgb = _hex_to_rgb(primary_hex)
+    shade_rgb = (154, 160, 170) if _luminance(primary_hex) > 0.80 else primary_rgb
+    fur_rgb = (
+        round(244 * 0.92 + primary_rgb[0] * 0.08),
+        round(245 * 0.92 + primary_rgb[1] * 0.08),
+        round(247 * 0.92 + primary_rgb[2] * 0.08),
+    )
+    white_rgb = (255, 255, 255)
+    dark_rgb = (22, 24, 30)
 
     img = Image.open(logo_png).convert("RGBA")
     src = img.get_flattened_data() if hasattr(img, "get_flattened_data") else img.getdata()
     out_pixels: list[tuple[int, int, int, int]] = []
 
     for r, g, b, a in src:
-        if a == 0:
-            out_pixels.append((r, g, b, 0))
+        if a < 32:
+            out_pixels.append((0, 0, 0, 0))
             continue
         lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
         if lum >= 220:
-            nr = round(r * 0.75 + fg_rgb[0] * 0.25)
-            ng = round(g * 0.75 + fg_rgb[1] * 0.25)
-            nb = round(b * 0.75 + fg_rgb[2] * 0.25)
-        elif lum >= 165:
-            nr, ng, nb = secondary_rgb
+            nr, ng, nb = white_rgb
+        elif lum >= 185:
+            nr, ng, nb = fur_rgb
+        elif lum >= 105:
+            nr, ng, nb = shade_rgb
         else:
-            nr, ng, nb = primary_rgb
-        out_pixels.append((nr, ng, nb, a))
+            nr, ng, nb = dark_rgb
+        out_pixels.append((nr, ng, nb, 255 if a >= 180 else a))
 
     themed = Image.new("RGBA", img.size)
     themed.putdata(out_pixels)
