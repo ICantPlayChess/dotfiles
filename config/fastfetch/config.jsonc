@@ -19,8 +19,9 @@
     "colors"
   ],
   "logo": {
-    "type": "file-raw",
-    "source": "~/.config/fastfetch/cat-ascii.txt",
+    "type": "kitty",
+    "source": "~/.config/fastfetch/logo-themed.png",
+    "width": 28,
     "padding": {
       "top": 1,
       "left": 2,
@@ -31,7 +32,7 @@
     "separator": " ",
     "color": {
       "keys": "#F5F5F5",
-      "title": "#BDBDBD"
+      "title": "#F5F5F5"
     }
   }
 }

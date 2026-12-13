@@ -82,7 +82,7 @@ DEFAULT_FASTFETCH_MODULES = [
 IMAGE_LOGO_TYPES = {"kitty", "kitty-direct", "sixel", "iterm", "chafa"}
 
 
-def _render_cat_halfblocks(logo_png: Path, out_txt: Path, colors: dict) -> bool:
+def _render_themed_cat_png(logo_png: Path, out_png: Path, colors: dict) -> bool:
     try:
         from PIL import Image
     except ImportError:
@@ -93,75 +93,38 @@ def _render_cat_halfblocks(logo_png: Path, out_txt: Path, colors: dict) -> bool:
 
     primary_rgb = _hex_to_rgb(colors.get("accent", "#5b8def"))
     secondary_rgb = _hex_to_rgb(colors.get("accentActive") or colors.get("accentHover") or colors.get("info") or "#818cf8")
-    mid_rgb = _hex_to_rgb(colors.get("textSecondary") or colors.get("textMuted") or "#b8c4d4")
     fg_rgb = _hex_to_rgb(colors.get("text", "#e2e8f0"))
 
-    def _quantize(px: tuple[int, int, int, int]) -> tuple[int, int, int] | None:
-        r, g, b, a = px
-        if a < 64:
-            return None
-        lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
-        if lum < 0.12:
-            return primary_rgb
-        if lum < 0.35:
-            return secondary_rgb
-        if lum < 0.65:
-            return mid_rgb
-        return fg_rgb
-
     img = Image.open(logo_png).convert("RGBA")
-    bbox = img.split()[3].getbbox()
-    if bbox:
-        img = img.crop(bbox)
+    src = img.get_flattened_data() if hasattr(img, "get_flattened_data") else img.getdata()
+    out_pixels: list[tuple[int, int, int, int]] = []
 
-    cols = 36
-    w, h = img.size
-    px_rows = max(24, round(cols * (h / w) * 0.96))
-    if px_rows % 2 == 1:
-        px_rows += 1
-    small = img.resize((cols, px_rows), Image.Resampling.LANCZOS)
+    for r, g, b, a in src:
+        if a == 0:
+            out_pixels.append((r, g, b, 0))
+            continue
+        lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        if lum >= 220:
+            nr = round(r * 0.75 + fg_rgb[0] * 0.25)
+            ng = round(g * 0.75 + fg_rgb[1] * 0.25)
+            nb = round(b * 0.75 + fg_rgb[2] * 0.25)
+        elif lum >= 165:
+            nr, ng, nb = secondary_rgb
+        else:
+            nr, ng, nb = primary_rgb
+        out_pixels.append((nr, ng, nb, a))
 
-    lines: list[str] = []
-    for y in range(0, px_rows, 2):
-        parts: list[str] = []
-        last_non_space = -1
-        for x in range(cols):
-            t_rgb = _quantize(small.getpixel((x, y)))
-            b_rgb = _quantize(small.getpixel((x, y + 1)))
-            if t_rgb is None and b_rgb is None:
-                parts.append(" ")
-            elif t_rgb == b_rgb:
-                tr, tg, tb = t_rgb
-                parts.append(f"\x1b[38;2;{tr};{tg};{tb}m█\x1b[0m")
-                last_non_space = x
-            elif t_rgb is not None and b_rgb is None:
-                tr, tg, tb = t_rgb
-                parts.append(f"\x1b[38;2;{tr};{tg};{tb}m▀\x1b[0m")
-                last_non_space = x
-            elif t_rgb is None and b_rgb is not None:
-                br, bg, bb = b_rgb
-                parts.append(f"\x1b[38;2;{br};{bg};{bb}m▄\x1b[0m")
-                last_non_space = x
-            else:
-                tr, tg, tb = t_rgb
-                br, bg, bb = b_rgb
-                parts.append(f"\x1b[38;2;{tr};{tg};{tb};48;2;{br};{bg};{bb}m▀\x1b[0m")
-                last_non_space = x
-        lines.append("".join(parts[: last_non_space + 1]) if last_non_space >= 0 else "")
-
-    while lines and not lines[0]:
-        lines.pop(0)
-    while lines and not lines[-1]:
-        lines.pop()
-
-    out_txt.parent.mkdir(parents=True, exist_ok=True)
-    out_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    themed = Image.new("RGBA", img.size)
+    themed.putdata(out_pixels)
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_png.with_suffix(".tmp.png")
+    themed.save(tmp_path, format="PNG")
+    os.replace(tmp_path, out_png)
     return True
 
 
 def update_fastfetch(colors: dict) -> None:
     primary = colors.get("accent", "#5b8def")
-    secondary = colors.get("accentActive") or colors.get("accentHover") or colors.get("info") or primary
     muted_fg = colors.get("textMuted") or colors.get("textSecondary") or "#7c8ca3"
 
     FASTFETCH_CONFIG.parent.mkdir(parents=True, exist_ok=True)
@@ -185,28 +148,29 @@ def update_fastfetch(colors: dict) -> None:
     if not isinstance(logo, dict):
         logo = {}
         data["logo"] = logo
-    cat_ascii = HOME / ".config" / "fastfetch" / "cat-ascii.txt"
     cat_png = HOME / ".config" / "fastfetch" / "logo.png"
+    cat_themed = HOME / ".config" / "fastfetch" / "logo-themed.png"
     cat_gif = HOME / ".config" / "fastfetch" / "logo.gif"
-    cat_img = cat_png if cat_png.is_file() else (cat_gif if cat_gif.is_file() else None)
 
-    rendered = _render_cat_halfblocks(cat_png, cat_ascii, colors) if cat_png.is_file() else False
+    rendered = _render_themed_cat_png(cat_png, cat_themed, colors) if cat_png.is_file() else False
 
-    if rendered or cat_ascii.is_file():
+    if rendered or cat_themed.is_file():
         data["logo"] = {
-            "type": "file-raw",
-            "source": "~/.config/fastfetch/cat-ascii.txt",
+            "type": "kitty",
+            "source": "~/.config/fastfetch/logo-themed.png",
+            "width": 28,
             "padding": {
                 "top": 1,
                 "left": 2,
                 "right": 3,
             },
         }
-    elif cat_img is not None:
+    elif cat_png.is_file() or cat_gif.is_file():
+        cat_img = cat_png if cat_png.is_file() else cat_gif
         data["logo"] = {
             "type": "kitty",
             "source": str(cat_img),
-            "width": 26,
+            "width": 28,
             "padding": {
                 "top": 1,
                 "left": 2,
@@ -239,7 +203,7 @@ def update_fastfetch(colors: dict) -> None:
         display_color = {}
         display["color"] = display_color
     display_color["keys"] = primary
-    display_color["title"] = secondary
+    display_color["title"] = primary
 
     FASTFETCH_CONFIG.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
