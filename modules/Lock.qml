@@ -44,6 +44,16 @@ Scope {
     property var cavaValues: root.zeroCava()
     property bool cavaNonSilent: false
 
+    readonly property bool anyMediaPlaying: {
+        const list = (Mpris.players && Mpris.players.values) ? Mpris.players.values : [];
+        for (let i = 0; i < list.length; i++) {
+            const p = list[i];
+            if (p && p.playbackState === MprisPlaybackState.Playing)
+                return true;
+        }
+        return false;
+    }
+
     function zeroCava() {
         const out = [];
         for (let i = 0; i < root.cavaBarCount; i++)
@@ -51,12 +61,20 @@ Scope {
         return out;
     }
 
+    function resetCava() {
+        root.cavaValues = root.zeroCava();
+        root.cavaNonSilent = false;
+        cavaSilenceTimer.stop();
+    }
+
     onLockedChanged: {
-        if (!root.locked) {
-            root.cavaValues = root.zeroCava();
-            root.cavaNonSilent = false;
-            cavaSilenceTimer.stop();
-        }
+        if (!root.locked)
+            root.resetCava();
+    }
+
+    onAnyMediaPlayingChanged: {
+        if (!root.anyMediaPlaying)
+            root.resetCava();
     }
 
     Timer {
@@ -68,7 +86,7 @@ Scope {
 
     Process {
         id: cavaProc
-        running: root.locked
+        running: root.locked && root.anyMediaPlaying
         command: ["cava", "-p", Quickshell.env("HOME") + "/.config/cava/eww.conf"]
 
         stdout: SplitParser {
@@ -398,7 +416,7 @@ Scope {
             readonly property bool canPrev: surface.mediaAvailable && surface.activePlayer.canGoPrevious
             readonly property bool canToggle: surface.mediaAvailable && surface.activePlayer.canTogglePlaying
             readonly property bool canNext: surface.mediaAvailable && surface.activePlayer.canGoNext
-            readonly property bool audioActive: surface.mediaPlaying || root.cavaNonSilent
+            readonly property bool audioActive: surface.mediaPlaying
 
             // Privacy-safe grouped notifications (appName + count only; never summary/body)
             readonly property var rawNotifications: (Services.NotificationServer.notifications && Services.NotificationServer.notifications.values)
@@ -1150,7 +1168,15 @@ Scope {
                 anchors.rightMargin: surface.audioActive ? 28 : 96
                 height: 124
                 z: 1
-                opacity: 0.75
+                opacity: surface.mediaPlaying ? 0.75 : 0.0
+                visible: opacity > 0.01
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 180
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 Behavior on anchors.rightMargin {
                     NumberAnimation {
