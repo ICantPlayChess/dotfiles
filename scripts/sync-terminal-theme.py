@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import colorsys
-import hashlib
 import json
 import os
 import re
@@ -27,13 +26,12 @@ EWW_THEME_SCSS = HOME / ".config" / "eww" / "theme.scss"
 CAVA_CONFIG = HOME / ".config" / "cava" / "config"
 WAL_COLORS_JSON = HOME / ".cache" / "wal" / "colors.json"
 WALLPAPER_STATE = HOME / ".cache" / "sunflower" / "current-wallpaper"
-WALLPAPER_THUMB_DIR = HOME / ".cache" / "quickshell" / "wallpaper-thumbs"
 HYPR_THEME_LUA = HOME / ".config" / "hypr" / "config" / "theme-colors.lua"
 HYPR_THEME_CONF = HOME / ".config" / "hypr" / "config" / "theme-colors.conf"
 WLOGOUT_DIR = HOME / ".config" / "wlogout"
 WLOGOUT_STYLE_CSS = WLOGOUT_DIR / "style.css"
 WLOGOUT_ICONS_DIR = WLOGOUT_DIR / "icons"
-WLOGOUT_BG_PNG = HOME / ".cache" / "sunflower" / "wlogout-bg.png"
+WLOGOUT_GRAIN_SVG = WLOGOUT_DIR / "grain.svg"
 
 
 def strip_jsonc_comments(raw: str) -> str:
@@ -586,76 +584,6 @@ def reload_hyprland() -> None:
     )
 
 
-def _resolve_wallpaper_preview(wallpaper_path: Path) -> Path | None:
-    if not wallpaper_path.is_file():
-        return None
-    suffix = wallpaper_path.suffix.lower()
-    if suffix in {".mp4", ".webm", ".mkv"}:
-        digest = hashlib.md5(str(wallpaper_path).encode("utf-8")).hexdigest()
-        thumb = WALLPAPER_THUMB_DIR / f"{digest}.jpg"
-        if not thumb.is_file() and shutil.which("ffmpeg") is not None:
-            WALLPAPER_THUMB_DIR.mkdir(parents=True, exist_ok=True)
-            for ss in ("00:00:01", "00:00:00"):
-                res = subprocess.run(
-                    [
-                        "ffmpeg", "-nostdin", "-y", "-loglevel", "error",
-                        "-ss", ss, "-i", str(wallpaper_path),
-                        "-vframes", "1", "-q:v", "3", str(thumb),
-                    ],
-                    check=False,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-                if res.returncode == 0 and thumb.is_file():
-                    break
-        return thumb if thumb.is_file() else None
-    return wallpaper_path
-
-
-def render_wlogout_backdrop(colors: dict) -> bool:
-    if not WALLPAPER_STATE.is_file():
-        return WLOGOUT_BG_PNG.is_file()
-    raw_wp = WALLPAPER_STATE.read_text(encoding="utf-8").strip()
-    if not raw_wp:
-        return WLOGOUT_BG_PNG.is_file()
-
-    preview = _resolve_wallpaper_preview(Path(raw_wp))
-    if preview is None:
-        return WLOGOUT_BG_PNG.is_file()
-
-    magick_bin = shutil.which("magick") or shutil.which("convert")
-    if magick_bin is None:
-        return WLOGOUT_BG_PNG.is_file()
-
-    bg_dark = colors.get("backgroundDark") or colors.get("background", "#0d1119")
-    r, g, b = _hex_to_rgb(bg_dark)
-    tint_rgba = f"rgba({r},{g},{b},0.52)"
-
-    WLOGOUT_BG_PNG.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = WLOGOUT_BG_PNG.with_suffix(".tmp.png")
-    cmd = [
-        magick_bin,
-        str(preview),
-        "-resize", "1920x1080^",
-        "-gravity", "center",
-        "-extent", "1920x1080",
-        "-blur", "0x18",
-        "-fill", tint_rgba,
-        "-colorize", "52%",
-        "-seed", "42",
-        "-attenuate", "0.14",
-        "+noise", "Gaussian",
-        str(tmp_path),
-    ]
-    res = subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if res.returncode == 0 and tmp_path.is_file():
-        os.replace(tmp_path, WLOGOUT_BG_PNG)
-        return True
-    if tmp_path.exists():
-        tmp_path.unlink(missing_ok=True)
-    return WLOGOUT_BG_PNG.is_file()
-
-
 PIXEL_ART_ICONS: dict[str, list[str]] = {
     "lock": [
         "................",
@@ -801,28 +729,26 @@ def write_wlogout_icons(fg: str, accent: str) -> None:
         _write_pixel_icon_png(WLOGOUT_ICONS_DIR / f"{name}-accent.png", grid, accent)
 
 
-def write_wlogout_style(theme_id: str, colors: dict, has_backdrop: bool) -> None:
-    bg_dark = colors.get("backgroundDark") or colors.get("background", "#0d1119")
-    surface = colors.get("surface", "#18202c")
-    border = colors.get("border") or colors.get("surfaceHover", "#2a374d")
+def write_wlogout_grain_svg() -> None:
+    svg_content = """<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <filter id="grain">
+    <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
+  </filter>
+  <rect width="128" height="128" filter="url(#grain)" opacity="0.06"/>
+</svg>
+"""
+    WLOGOUT_DIR.mkdir(parents=True, exist_ok=True)
+    WLOGOUT_GRAIN_SVG.write_text(svg_content, encoding="utf-8")
+
+
+def write_wlogout_style(theme_id: str, colors: dict) -> None:
     fg = colors.get("text", "#e2e8f0")
     accent = colors.get("accent", "#5b8def")
-
-    bg_r, bg_g, bg_b = _hex_to_rgb(bg_dark)
-    sf_r, sf_g, sf_b = _hex_to_rgb(surface)
-    bd_r, bd_g, bd_b = _hex_to_rgb(border)
     ac_r, ac_g, ac_b = _hex_to_rgb(accent)
 
     write_wlogout_icons(fg, accent)
-
-    backdrop_css = ""
-    if has_backdrop and WLOGOUT_BG_PNG.is_file():
-        backdrop_css = (
-            f'  background-image: url("{WLOGOUT_BG_PNG}");\n'
-            "  background-size: cover;\n"
-            "  background-position: center;\n"
-            "  background-repeat: no-repeat;\n"
-        )
+    write_wlogout_grain_svg()
 
     icon_rules = "\n".join(
         f'#{name} {{ background-image: image(url("{WLOGOUT_ICONS_DIR / f"{name}.png"}")); }}\n'
@@ -840,13 +766,15 @@ def write_wlogout_style(theme_id: str, colors: dict, has_backdrop: bool) -> None
 }}
 
 window {{
-  background-color: rgba({bg_r}, {bg_g}, {bg_b}, 0.72);
-{backdrop_css}}}
+  background-color: rgba(8, 10, 14, 0.32);
+  background-image: url("{WLOGOUT_GRAIN_SVG}");
+  background-repeat: repeat;
+}}
 
 button {{
   color: {fg};
-  background-color: rgba({sf_r}, {sf_g}, {sf_b}, 0.56);
-  border: 1px solid rgba({bd_r}, {bd_g}, {bd_b}, 0.78);
+  background-color: rgba(18, 20, 26, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   margin: 12px;
   padding: 18px;
@@ -860,7 +788,7 @@ button:focus,
 button:active,
 button:hover {{
   color: {accent};
-  background-color: rgba({ac_r}, {ac_g}, {ac_b}, 0.22);
+  background-color: rgba({ac_r}, {ac_g}, {ac_b}, 0.18);
   border: 1px solid {accent};
   box-shadow: 0 0 18px rgba({ac_r}, {ac_g}, {ac_b}, 0.35);
   outline-style: none;
@@ -873,14 +801,6 @@ button:hover {{
 
 
 def main() -> int:
-    if "--wlogout-bg-only" in sys.argv[1:]:
-        theme_id = resolve_theme_id(None)
-        theme_data = load_theme(theme_id)
-        colors = theme_data.get("colors", {})
-        has_backdrop = render_wlogout_backdrop(colors)
-        write_wlogout_style(theme_id, colors, has_backdrop)
-        return 0
-
     arg_theme = sys.argv[1] if len(sys.argv) > 1 else None
     theme_id = resolve_theme_id(arg_theme)
     theme_data = load_theme(theme_id)
@@ -896,8 +816,7 @@ def main() -> int:
     trigger_pywalfox_update()
     update_cava(colors)
     write_hypr_theme(theme_id, colors)
-    has_backdrop = render_wlogout_backdrop(colors)
-    write_wlogout_style(theme_id, colors, has_backdrop)
+    write_wlogout_style(theme_id, colors)
     reload_hyprland()
     signal_nvim()
     signal_cava()

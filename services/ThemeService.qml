@@ -200,17 +200,10 @@ QtObject {
         target: WallpaperService
 
         function onCurrentChanged() {
+            if (root.activeId !== "auto")
+                return;
             if (!WallpaperService.current || WallpaperService.current.length === 0)
                 return;
-
-            if (root.activeId !== "auto") {
-                Quickshell.execDetached([
-                    "python3",
-                    root.syncScriptPath,
-                    "--wlogout-bg-only"
-                ]);
-                return;
-            }
 
             Quickshell.execDetached([
                 "sh",
