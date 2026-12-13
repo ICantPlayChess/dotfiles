@@ -19,17 +19,12 @@
     "colors"
   ],
   "logo": {
-    "type": "file",
+    "type": "file-raw",
     "source": "~/.config/fastfetch/cat-ascii.txt",
     "padding": {
       "top": 1,
       "left": 2,
       "right": 3
-    },
-    "color": {
-      "1": "#F5F5F5",
-      "2": "#BDBDBD",
-      "3": "#616161"
     }
   },
   "display": {

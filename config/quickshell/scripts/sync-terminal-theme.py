@@ -82,7 +82,88 @@ DEFAULT_FASTFETCH_MODULES = [
 IMAGE_LOGO_TYPES = {"kitty", "kitty-direct", "sixel", "iterm", "chafa"}
 
 
-def update_fastfetch(primary: str, secondary: str, muted_fg: str = "#7c8ca3") -> None:
+def _render_cat_halfblocks(logo_png: Path, out_txt: Path, colors: dict) -> bool:
+    try:
+        from PIL import Image
+    except ImportError:
+        return False
+
+    if not logo_png.is_file():
+        return False
+
+    primary_rgb = _hex_to_rgb(colors.get("accent", "#5b8def"))
+    secondary_rgb = _hex_to_rgb(colors.get("accentActive") or colors.get("accentHover") or colors.get("info") or "#818cf8")
+    mid_rgb = _hex_to_rgb(colors.get("textSecondary") or colors.get("textMuted") or "#b8c4d4")
+    fg_rgb = _hex_to_rgb(colors.get("text", "#e2e8f0"))
+
+    def _quantize(px: tuple[int, int, int, int]) -> tuple[int, int, int] | None:
+        r, g, b, a = px
+        if a < 64:
+            return None
+        lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+        if lum < 0.12:
+            return primary_rgb
+        if lum < 0.35:
+            return secondary_rgb
+        if lum < 0.65:
+            return mid_rgb
+        return fg_rgb
+
+    img = Image.open(logo_png).convert("RGBA")
+    bbox = img.split()[3].getbbox()
+    if bbox:
+        img = img.crop(bbox)
+
+    cols = 36
+    w, h = img.size
+    px_rows = max(24, round(cols * (h / w) * 0.96))
+    if px_rows % 2 == 1:
+        px_rows += 1
+    small = img.resize((cols, px_rows), Image.Resampling.LANCZOS)
+
+    lines: list[str] = []
+    for y in range(0, px_rows, 2):
+        parts: list[str] = []
+        last_non_space = -1
+        for x in range(cols):
+            t_rgb = _quantize(small.getpixel((x, y)))
+            b_rgb = _quantize(small.getpixel((x, y + 1)))
+            if t_rgb is None and b_rgb is None:
+                parts.append(" ")
+            elif t_rgb == b_rgb:
+                tr, tg, tb = t_rgb
+                parts.append(f"\x1b[38;2;{tr};{tg};{tb}m█\x1b[0m")
+                last_non_space = x
+            elif t_rgb is not None and b_rgb is None:
+                tr, tg, tb = t_rgb
+                parts.append(f"\x1b[38;2;{tr};{tg};{tb}m▀\x1b[0m")
+                last_non_space = x
+            elif t_rgb is None and b_rgb is not None:
+                br, bg, bb = b_rgb
+                parts.append(f"\x1b[38;2;{br};{bg};{bb}m▄\x1b[0m")
+                last_non_space = x
+            else:
+                tr, tg, tb = t_rgb
+                br, bg, bb = b_rgb
+                parts.append(f"\x1b[38;2;{tr};{tg};{tb};48;2;{br};{bg};{bb}m▀\x1b[0m")
+                last_non_space = x
+        lines.append("".join(parts[: last_non_space + 1]) if last_non_space >= 0 else "")
+
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+
+    out_txt.parent.mkdir(parents=True, exist_ok=True)
+    out_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return True
+
+
+def update_fastfetch(colors: dict) -> None:
+    primary = colors.get("accent", "#5b8def")
+    secondary = colors.get("accentActive") or colors.get("accentHover") or colors.get("info") or primary
+    muted_fg = colors.get("textMuted") or colors.get("textSecondary") or "#7c8ca3"
+
     FASTFETCH_CONFIG.parent.mkdir(parents=True, exist_ok=True)
     if FASTFETCH_CONFIG.is_file():
         raw = FASTFETCH_CONFIG.read_text(encoding="utf-8")
@@ -109,19 +190,16 @@ def update_fastfetch(primary: str, secondary: str, muted_fg: str = "#7c8ca3") ->
     cat_gif = HOME / ".config" / "fastfetch" / "logo.gif"
     cat_img = cat_png if cat_png.is_file() else (cat_gif if cat_gif.is_file() else None)
 
-    if cat_ascii.is_file():
+    rendered = _render_cat_halfblocks(cat_png, cat_ascii, colors) if cat_png.is_file() else False
+
+    if rendered or cat_ascii.is_file():
         data["logo"] = {
-            "type": "file",
+            "type": "file-raw",
             "source": "~/.config/fastfetch/cat-ascii.txt",
             "padding": {
                 "top": 1,
                 "left": 2,
                 "right": 3,
-            },
-            "color": {
-                "1": primary,
-                "2": secondary,
-                "3": muted_fg,
             },
         }
     elif cat_img is not None:
@@ -823,11 +901,7 @@ def main() -> int:
     theme_data = load_theme(theme_id)
     colors = theme_data.get("colors", {})
 
-    primary = colors.get("accent", "#5b8def")
-    secondary = colors.get("accentActive") or colors.get("accentHover") or colors.get("info") or primary
-    muted_fg = colors.get("textMuted") or colors.get("textSecondary") or "#7c8ca3"
-
-    update_fastfetch(primary, secondary, muted_fg)
+    update_fastfetch(colors)
     write_nvim_theme(theme_id, colors)
     write_eww_theme(theme_id, colors)
     write_pywalfox_colors(theme_id, theme_data)
