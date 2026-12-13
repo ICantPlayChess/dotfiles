@@ -7,6 +7,7 @@ import colorsys
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -21,7 +22,8 @@ FASTFETCH_CONFIG = HOME / ".config" / "fastfetch" / "config.jsonc"
 NVIM_THEME_LUA = HOME / ".config" / "nvim" / "lua" / "theme_sync.lua"
 EWW_THEME_SCSS = HOME / ".config" / "eww" / "theme.scss"
 CAVA_CONFIG = HOME / ".config" / "cava" / "config"
-FIREFOX_THEME_JSON = HOME / ".cache" / "quickshell" / "firefox-theme.json"
+WAL_COLORS_JSON = HOME / ".cache" / "wal" / "colors.json"
+WALLPAPER_STATE = HOME / ".cache" / "sunflower" / "current-wallpaper"
 
 
 def strip_jsonc_comments(raw: str) -> str:
@@ -455,85 +457,71 @@ def _step_lightness(hex_color: str, delta_l: float) -> str:
     return "#{:02X}{:02X}{:02X}".format(int(round(nr * 255)), int(round(ng * 255)), int(round(nb * 255)))
 
 
-def _hex_to_rgba(hex_color: str, alpha: float) -> str:
-    h = hex_color.lstrip("#")
-    if len(h) == 8:
-        h = h[2:]
-    if len(h) != 6:
-        return hex_color
-    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-    return f"rgba({r}, {g}, {b}, {alpha:.2f})"
-
-
-def write_firefox_theme(theme_id: str, theme_data: dict) -> None:
+def write_pywalfox_colors(theme_id: str, theme_data: dict) -> None:
     colors = theme_data.get("colors", {})
 
     bg = colors.get("background", "#121721")
     bg_dark = colors.get("backgroundDark", bg)
     surface = colors.get("surface", "#18202c")
     surface_hover = colors.get("surfaceHover", surface)
-    surface_active = colors.get("surfaceActive", surface_hover)
-    border = colors.get("border", surface_hover)
-    separator = colors.get("separator", border)
     fg = colors.get("text", "#e2e8f0")
-    fg_muted = colors.get("textMuted", "#7c8ca3")
+    fg_sec = colors.get("textSecondary", fg)
     accent = colors.get("accent", "#5b8def")
-    accent_fg = colors.get("accentForeground", bg_dark)
+    accent_hover = colors.get("accentHover", accent)
+    accent_active = colors.get("accentActive", accent_hover)
 
-    # Pick the darkest tinted base color for the empty titlebar/tab-strip,
-    # keeping high opacity (0.96) so the desktop wallpaper never washes it out.
     darkest_candidate = bg_dark if _luminance(bg_dark) <= _luminance(bg) else bg
     frame_base = _step_lightness(darkest_candidate, -0.03) if _luminance(darkest_candidate) > 0.04 else darkest_candidate
     toolbar_base = _step_lightness(frame_base, 0.07)
     surface_base = surface if _luminance(surface) > _luminance(toolbar_base) else _step_lightness(frame_base, 0.11)
 
+    wallpaper = ""
+    if WALLPAPER_STATE.is_file():
+        wallpaper = WALLPAPER_STATE.read_text(encoding="utf-8").strip()
+
     payload = {
-        "themeId": theme_id,
+        "wallpaper": wallpaper,
+        "alpha": "100",
+        "special": {
+            "background": toolbar_base,
+            "foreground": fg,
+            "cursor": accent,
+        },
         "colors": {
-            "frame": _hex_to_rgba(frame_base, 0.96),
-            "frame_inactive": _hex_to_rgba(frame_base, 0.96),
-            "tab_background_text": fg_muted,
-            "toolbar": _hex_to_rgba(toolbar_base, 0.95),
-            "toolbar_text": fg,
-            "toolbar_field": _hex_to_rgba(surface_base, 0.96),
-            "toolbar_field_focus": surface_base,
-            "toolbar_field_text": fg,
-            "toolbar_field_text_focus": fg,
-            "toolbar_field_border": border,
-            "toolbar_field_border_focus": accent,
-            "toolbar_field_highlight": accent,
-            "toolbar_field_highlight_text": accent_fg,
-            "toolbar_top_separator": border,
-            "toolbar_bottom_separator": border,
-            "toolbar_vertical_separator": separator,
-            "tab_selected": _hex_to_rgba(surface_base, 0.96),
-            "tab_text": fg,
-            "tab_line": accent,
-            "tab_loading": accent,
-            "icons": fg,
-            "icons_attention": accent,
-            "button_background_hover": surface_hover,
-            "button_background_active": surface_active,
-            "popup": surface_base,
-            "popup_text": fg,
-            "popup_border": border,
-            "popup_highlight": accent,
-            "popup_highlight_text": accent_fg,
-            "ntp_background": _hex_to_rgba(toolbar_base, 0.95),
-            "ntp_card_background": _hex_to_rgba(surface_base, 0.96),
-            "ntp_text": fg,
-            "sidebar": toolbar_base,
-            "sidebar_text": fg,
-            "sidebar_border": border,
-            "sidebar_highlight": accent,
-            "sidebar_highlight_text": accent_fg,
+            "color0": frame_base,
+            "color1": accent,
+            "color2": accent_hover,
+            "color3": colors.get("terminalYellow", accent_active),
+            "color4": accent_active,
+            "color5": colors.get("terminalMagenta", accent_active),
+            "color6": colors.get("terminalCyan", accent_hover),
+            "color7": fg_sec,
+            "color8": surface_base,
+            "color9": colors.get("terminalBrightRed", accent),
+            "color10": colors.get("terminalBrightGreen", accent_hover),
+            "color11": colors.get("terminalBrightYellow", accent_active),
+            "color12": colors.get("terminalBrightBlue", accent_active),
+            "color13": colors.get("terminalBrightMagenta", accent_active),
+            "color14": colors.get("terminalBrightCyan", accent_hover),
+            "color15": fg,
         },
     }
 
-    FIREFOX_THEME_JSON.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = FIREFOX_THEME_JSON.with_suffix(".json.tmp")
+    WAL_COLORS_JSON.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = WAL_COLORS_JSON.with_suffix(".json.tmp")
     tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp_path, FIREFOX_THEME_JSON)
+    os.replace(tmp_path, WAL_COLORS_JSON)
+
+
+def trigger_pywalfox_update() -> None:
+    if shutil.which("pywalfox") is None:
+        return
+    subprocess.Popen(
+        ["pywalfox", "update"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
 
 def main() -> int:
@@ -548,7 +536,8 @@ def main() -> int:
     update_fastfetch(primary, secondary)
     write_nvim_theme(theme_id, colors)
     write_eww_theme(theme_id, colors)
-    write_firefox_theme(theme_id, theme_data)
+    write_pywalfox_colors(theme_id, theme_data)
+    trigger_pywalfox_update()
     update_cava(colors)
     signal_nvim()
     signal_cava()

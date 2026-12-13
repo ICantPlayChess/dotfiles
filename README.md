@@ -62,7 +62,7 @@
 - **Bundled Palettes (`themes/`)**: `mystical-blue.json` and `monochrome.json`.
 - **Dynamic `Auto` Theme (`scripts/generate-auto-theme.py` + `services/ThemeService.qml`)**: Pinned at index `0` of the Theme Picker; extracts a dark palette from the active wallpaper (`matugen` with `Pillow` fallback, using `ffmpeg` frame extraction for `.mp4`/`.webm`/`.mkv` video wallpapers) into `~/.config/sunflower/themes/auto.json` and regenerates automatically on `WallpaperService.current` changes while `auto` is active.
 - **Cross-App Sync (`scripts/sync-terminal-theme.py`)**: Triggered by `ThemeService.qml` on active theme change:
-  - **Firefox (`firefox-live-theme/` + `~/.cache/quickshell/firefox-theme.json`)**: Native-messaging host (`host.py`) streams theme JSON (`0.96` opacity darkest-tinted `frame`, stepped `toolbar`/`tab_selected`) to the WebExtension (`extension/manifest.json` with `data_collection_permissions: { required: ["none"] }`, `extension/background.js` calling `browser.theme.update()`). Packaged archive at `firefox-live-theme/quickshell-live-theme.xpi`.
+  - **Firefox (`~/.cache/wal/colors.json` + `pywalfox`)**: Writes Pywal-compatible `colors.json` (`color0` = darkest titlebar base, `special.background` = stepped toolbar, `color8` = stepped surface, `color1`/`color2`/`color4` = theme accents) and runs `pywalfox update` in the background if `pywalfox` is installed.
   - **Fastfetch** (`~/.config/fastfetch/config.jsonc`)
   - **Neovim** (`~/.config/nvim/lua/theme_sync.lua`, signaled via `SIGUSR1`)
   - **Eww** (`~/.config/eww/theme.scss`, reloaded via `eww reload`)
@@ -75,7 +75,6 @@
 ├── assets/                 # emoji.json, grain.png, screenshots/
 ├── components/             # Bar, BarOsd, Elevation, Glass, LauncherRow, LauncherView, ListRow, NotificationActions, PopupHeader, PopupSurface, VolumeSlider
 ├── core/                   # Icons, OsdController, PopupManager, Theme, qmldir
-├── firefox-live-theme/     # extension/{manifest.json,background.js}, host.py, quickshell-live-theme.xpi
 ├── modules/                # Bar modules, popups, pickers, Lock.qml
 ├── scripts/                # generate-auto-theme.py, sync-terminal-theme.py
 ├── services/               # QML singletons and qmldir
@@ -90,14 +89,15 @@
 - Fonts: `Departure Mono`, `Ndot 57`, `JetBrainsMono Nerd Font`, `Inter`, `Noto Color Emoji`
 - System tools: `awww`, `mpvpaper`, `ffmpeg`, `cava`, `brightnessctl`, `wireplumber` (`wpctl`), `networkmanager` (`nmcli`), `bluez`, `wl-clipboard`, `wtype`, `python3`
 - Optional for `Auto` theme generation: `matugen` or Python `Pillow`
+- Optional for live Firefox theme sync: `pywalfox` (with the Pywalfox Firefox extension)
 
 ## Setup & IPC
 
 1. Copy runtime files to `~/.config/quickshell/`:
    ```bash
    mkdir -p ~/.config/quickshell
-   cp -r assets components core firefox-live-theme modules scripts services cava.conf shell.qml ~/.config/quickshell/
-   chmod +x ~/.config/quickshell/scripts/generate-auto-theme.py ~/.config/quickshell/scripts/sync-terminal-theme.py ~/.config/quickshell/firefox-live-theme/host.py
+   cp -r assets components core modules scripts services cava.conf shell.qml ~/.config/quickshell/
+   chmod +x ~/.config/quickshell/scripts/generate-auto-theme.py ~/.config/quickshell/scripts/sync-terminal-theme.py
    ```
 
 2. Copy bundled themes to `~/.config/sunflower/themes/`:
@@ -106,9 +106,8 @@
    cp themes/*.json ~/.config/sunflower/themes/
    ```
 
-3. *(Optional)* Enable live Firefox theme updates:
-   - Point `~/.config/mozilla/native-messaging-hosts/quickshell_live_theme.json` (and `~/.mozilla/native-messaging-hosts/quickshell_live_theme.json`) to `~/.config/quickshell/firefox-live-theme/host.py` with `allowed_extensions: ["quickshell-live-theme@sunflower.local"]`.
-   - Load `firefox-live-theme/extension/manifest.json` via `about:debugging#/runtime/this-firefox` (or install a signed `quickshell-live-theme.xpi`).
+3. *(Optional)* Enable live Firefox theme updates via Pywalfox:
+   - Install `pywalfox` and the Pywalfox Firefox extension, and ensure `pywalfox.json` is present in `~/.config/mozilla/native-messaging-hosts/`.
 
 4. Available `qs ipc` targets:
    ```text
