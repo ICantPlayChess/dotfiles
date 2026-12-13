@@ -1,0 +1,23 @@
+[general]
+framerate = 60
+bars = 0
+
+[input]
+method = pipewire
+source = auto
+
+[output]
+method = ncurses
+
+[smoothing]
+monstercat = 1
+waves = 0
+
+[color]
+background = 'default'
+gradient = 1
+gradient_count = 4
+gradient_color_1 = '#F5F5F5'
+gradient_color_2 = '#FFFFFF'
+gradient_color_3 = '#BDBDBD'
+gradient_color_4 = '#d1d1d1'

@@ -1,0 +1,1 @@
+/home/shane/dotfiles/.config/cava/shaders/eye_of_phi.frag

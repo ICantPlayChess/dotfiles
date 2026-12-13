@@ -1,0 +1,150 @@
+@import url("file://$HOME/.cache/sunflower-firefox-colors.css");
+
+/* Sunflower live WebExtension theme + 4px rounded-square corners */
+:root {
+  --tab-border-radius: 4px !important;
+  --toolbarbutton-border-radius: 4px !important;
+  --arrowpanel-border-radius: 4px !important;
+}
+
+/* Live theme mode (non-fullscreen) driven by browser.theme.update() */
+:root:not([inFullscreen]) #main-window,
+:root:not([inFullscreen]) #browser,
+:root:not([inFullscreen]) #appcontent,
+:root:not([inFullscreen]) #tabbrowser-tabbox,
+:root:not([inFullscreen]) #tabbrowser-tabpanels {
+  background-color: var(--toolbar-bgcolor, var(--sf-bg)) !important;
+}
+
+:root:not([inFullscreen]) #navigator-toolbox,
+:root:not([inFullscreen]) #titlebar,
+:root:not([inFullscreen]) #TabsToolbar,
+:root[tabsintitlebar]:not([inFullscreen]) #navigator-toolbox,
+:root[tabsintitlebar]:not([inFullscreen]) #titlebar,
+:root[tabsintitlebar]:not([inFullscreen]) #TabsToolbar,
+:root[tabsintitlebar]:not([inFullscreen]) #TabsToolbar-customization-target,
+:root[tabsintitlebar]:not([inFullscreen]) .titlebar-buttonbox-container,
+:root[tabsintitlebar]:not([inFullscreen]) .titlebar-spacer {
+  appearance: none !important;
+  -moz-default-appearance: none !important;
+  background-color: var(--lwt-accent-color, var(--sf-mantle)) !important;
+  background-image: none !important;
+  color: var(--toolbar-color, var(--sf-fg)) !important;
+}
+
+:root:not([inFullscreen]) #navigator-toolbox {
+  border-bottom: 1px solid var(--chrome-content-separator-color, var(--sf-border)) !important;
+}
+
+:root:not([inFullscreen]) #nav-bar,
+:root:not([inFullscreen]) #PersonalToolbar {
+  background-color: var(--toolbar-bgcolor, var(--sf-bg)) !important;
+  color: var(--toolbar-color, var(--sf-fg)) !important;
+}
+
+:root:not([inFullscreen]) .tabbrowser-tab[selected="true"] .tab-background {
+  background-color: var(--tab-selected-bgcolor, var(--sf-surface)) !important;
+  border: 1px solid var(--toolbar-field-border-color, var(--sf-border)) !important;
+}
+
+:root:not([inFullscreen]) #urlbar-background,
+:root:not([inFullscreen]) #searchbar {
+  background-color: var(--toolbar-field-background-color, var(--sf-surface)) !important;
+  border: 1px solid var(--toolbar-field-border-color, var(--sf-border)) !important;
+}
+
+:root:not([inFullscreen]) #urlbar[focused="true"] > #urlbar-background {
+  background-color: var(--toolbar-field-focus-background-color, var(--sf-surface)) !important;
+}
+
+/* 100% solid opaque guard in fullscreen (video / YouTube) */
+:root[inFullscreen] {
+  --lwt-accent-color: var(--sf-mantle) !important;
+  --toolbar-bgcolor: var(--sf-bg) !important;
+  --toolbar-field-background-color: var(--sf-surface) !important;
+  --toolbar-field-focus-background-color: var(--sf-surface) !important;
+  --tab-selected-bgcolor: var(--sf-surface) !important;
+  --lwt-selected-tab-background-color: var(--sf-surface) !important;
+  --urlbar-box-bgcolor: var(--sf-surface) !important;
+  opacity: 1 !important;
+  background-color: var(--sf-bg) !important;
+}
+
+:root[inFullscreen] #main-window,
+:root[inFullscreen] #browser,
+:root[inFullscreen] #appcontent,
+:root[inFullscreen] #tabbrowser-tabbox,
+:root[inFullscreen] #tabbrowser-tabpanels,
+:root[inFullscreen] #nav-bar,
+:root[inFullscreen] #PersonalToolbar {
+  opacity: 1 !important;
+  background-color: var(--sf-bg) !important;
+  color: var(--sf-fg) !important;
+}
+
+:root[inFullscreen] #navigator-toolbox,
+:root[inFullscreen] #TabsToolbar {
+  opacity: 1 !important;
+  background-color: var(--sf-mantle) !important;
+  color: var(--sf-fg) !important;
+}
+
+:root[inFullscreen] .tabbrowser-tab[selected="true"] .tab-background,
+:root[inFullscreen] #urlbar-background,
+:root[inFullscreen] #searchbar {
+  opacity: 1 !important;
+  background-color: var(--sf-surface) !important;
+  border: 1px solid var(--sf-border) !important;
+}
+
+/* Preserved 4px rounded-square corners */
+.tab-background,
+#urlbar,
+#urlbar-background,
+#urlbar-input-container,
+#searchbar,
+.urlbarView,
+menupopup,
+panel,
+.panel-arrowcontent,
+.titlebar-button {
+  border-radius: 4px !important;
+}
+
+.tabbrowser-tab:not([selected="true"]):hover .tab-background {
+  background-color: var(--toolbarbutton-hover-background, var(--sf-surface-hover)) !important;
+}
+
+.tab-label {
+  color: var(--tab-selected-textcolor, var(--sf-fg)) !important;
+}
+
+.tabbrowser-tab:not([selected="true"]) .tab-label {
+  color: var(--lwt-text-color, var(--sf-muted)) !important;
+}
+
+#urlbar[focused="true"] > #urlbar-background {
+  border-color: var(--focus-outline-color, var(--sf-accent)) !important;
+}
+
+#urlbar-input,
+#urlbar-scheme,
+.urlbarView-url {
+  color: var(--toolbar-field-color, var(--sf-fg)) !important;
+}
+
+.urlbarView,
+menupopup,
+panel,
+.panel-arrowcontent {
+  background-color: var(--arrowpanel-background, var(--sf-surface)) !important;
+  color: var(--arrowpanel-color, var(--sf-fg)) !important;
+  border-color: var(--arrowpanel-border-color, var(--sf-border)) !important;
+}
+
+.urlbarView-row[selected],
+menuitem[_moz-menuactive="true"],
+menu[_moz-menuactive="true"] {
+  background-color: var(--focus-outline-color, var(--sf-accent)) !important;
+  color: var(--sf-accent-fg) !important;
+}

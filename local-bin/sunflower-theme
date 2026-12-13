@@ -1,0 +1,408 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+CONFIG_DIR="$HOME/.config/sunflower"
+THEMES_FILE="$CONFIG_DIR/themes.list"
+ACTIVE_THEME="$CONFIG_DIR/active-theme"
+ACTIVE_LUA="$CONFIG_DIR/active-theme.lua"
+ACTIVE_KITTY="$CONFIG_DIR/active-kitty.conf"
+ACTIVE_TMUX="$CONFIG_DIR/active-tmux.conf"
+ACTIVE_STARSHIP="$CONFIG_DIR/active-starship.toml"
+THEME_DIR="$CONFIG_DIR/themes"
+GTK3_DIR="$HOME/.config/gtk-3.0"
+GTK4_DIR="$HOME/.config/gtk-4.0"
+KVANTUM_DIR="$HOME/.config/Kvantum"
+KVANTUM_THEME="$KVANTUM_DIR/Base16Kvantum"
+
+save_active_theme() {
+    printf '%s\n' "$theme_id" >"$ACTIVE_THEME"
+}
+
+resolve_theme() {
+    if [[ ! -f "$THEMES_FILE" ]]; then
+        echo "Sunflower: theme list not found." >&2
+        exit 1
+    fi
+
+    if [[ $# -gt 0 ]]; then
+        selected="$1"
+    else
+        echo "Sunflower: usage: sunflower-theme <theme-id|display-name>" >&2
+        echo "Sunflower: for a picker, run: qs ipc call theme toggle" >&2
+        exit 1
+    fi
+
+    [[ -z "$selected" ]] && exit 0
+
+    theme_id="$(
+        awk -F '\t' -v sel="$selected" '
+            $1 == sel || $2 == sel {
+                print $1
+                exit
+            }
+        ' "$THEMES_FILE"
+    )"
+
+    if [[ -z "$theme_id" ]]; then
+        echo "Sunflower: unknown theme: $selected" >&2
+        exit 1
+    fi
+}
+
+validate_theme() {
+    theme_lua="$THEME_DIR/$theme_id.lua"
+    theme_json="$THEME_DIR/$theme_id.json"
+    theme_kitty="$THEME_DIR/$theme_id.kitty.conf"
+    theme_tmux="$THEME_DIR/$theme_id.tmux.conf"
+    theme_starship="$THEME_DIR/$theme_id.starship.toml"
+
+    local required_files=(
+        "$theme_json"
+    )
+
+    local file
+
+    for file in "${required_files[@]}"; do
+        if [[ ! -f "$file" ]]; then
+            echo "Sunflower: generated theme file not found: $file" >&2
+            exit 1
+        fi
+    done
+}
+
+apply_kreo() {
+    local kreo_config="/etc/sunflower/kreo-rgb.conf"
+
+    if [[ ! -r "$kreo_config" ]]; then
+        return
+    fi
+
+    if ! grep -q '^enabled=1$' "$kreo_config"; then
+        return
+    fi
+
+    if ! grep -q '^follow-theme=1$' "$kreo_config"; then
+        return
+    fi
+
+    if ! command -v kreo-rgb >/dev/null 2>&1; then
+        return
+    fi
+
+    if ! command -v jq >/dev/null 2>&1; then
+        return
+    fi
+
+    local accent
+
+    accent="$(
+        jq -r '.colors.accent // empty' "$theme_json"
+    )"
+
+    if [[ "$accent" =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+        kreo-rgb "$accent" >/dev/null 2>&1 || true
+    fi
+}
+
+activate_theme_links() {
+    [[ -f "$theme_lua" ]] && ln -sfn "$theme_lua" "$ACTIVE_LUA"
+    [[ -f "$theme_kitty" ]] && ln -sfn "$theme_kitty" "$ACTIVE_KITTY"
+    [[ -f "$theme_tmux" ]] && ln -sfn "$theme_tmux" "$ACTIVE_TMUX"
+    [[ -f "$theme_starship" ]] && ln -sfn "$theme_starship" "$ACTIVE_STARSHIP"
+    return 0
+}
+
+apply_gtk() {
+    if [[ -f "$THEME_DIR/$theme_id/gtk-3.0/gtk.css" ]]; then
+        mkdir -p "$GTK3_DIR"
+        ln -sfn "$THEME_DIR/$theme_id/gtk-3.0/gtk.css" "$GTK3_DIR/gtk.css"
+    fi
+    if [[ -f "$THEME_DIR/$theme_id/gtk-4.0/gtk.css" ]]; then
+        mkdir -p "$GTK4_DIR"
+        ln -sfn "$THEME_DIR/$theme_id/gtk-4.0/gtk.css" "$GTK4_DIR/gtk.css"
+    fi
+}
+
+apply_kvantum() {
+    [[ -d "$THEME_DIR/$theme_id/kvantum" ]] || return 0
+    mkdir -p "$KVANTUM_DIR"
+
+    if [[ -L "$KVANTUM_THEME" || -e "$KVANTUM_THEME" ]]; then
+        rm -rf "$KVANTUM_THEME"
+    fi
+    ln -s \
+        "$THEME_DIR/$theme_id/kvantum" \
+        "$KVANTUM_THEME"
+    printf '%s\n' \
+        '[General]' \
+        'theme=Base16Kvantum' \
+        >"$KVANTUM_DIR/kvantum.kvconfig"
+}
+
+reload_hyprland() {
+    if command -v hyprctl >/dev/null 2>&1; then
+        hyprctl reload >/dev/null 2>&1 || true
+    fi
+}
+
+reload_kitty() {
+    if ! command -v kitten >/dev/null 2>&1; then
+        return
+    fi
+    shopt -s nullglob
+    local kitty_sockets=(
+        "$XDG_RUNTIME_DIR"/kitty-*
+    )
+    local socket
+    for socket in "${kitty_sockets[@]}"; do
+        [[ -S "$socket" ]] || continue
+
+        kitten @ \
+            --to "unix:$socket" \
+            set-colors \
+            --all \
+            --configured \
+            "$theme_kitty" \
+            >/dev/null 2>&1 || true
+    done
+}
+
+reload_tmux() {
+    if ! command -v tmux >/dev/null 2>&1; then
+        return
+    fi
+    tmux source-file "$theme_tmux" >/dev/null 2>&1 || true
+    tmux source-file \
+        "$HOME/.config/tmux/theme/bar.conf" \
+        >/dev/null 2>&1 || true
+}
+
+refresh_zsh() {
+    local refresh_dir
+    refresh_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/sunflower-zsh"
+    [[ -d "$refresh_dir" ]] || return 0
+    local fifo
+    for fifo in "$refresh_dir"/*; do
+        [[ -p "$fifo" ]] || continue
+
+        (
+            printf '%s\n' "refresh" >"$fifo"
+        ) >/dev/null 2>&1 &
+    done
+}
+
+apply_kitty() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    local kitty_dir="$HOME/.config/kitty"
+    mkdir -p "$kitty_dir"
+    python3 - "$theme_json" "$kitty_dir/theme.conf" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    c = json.load(f)["colors"]
+lines = [
+    f"background {c['background']}",
+    f"foreground {c['text']}",
+    f"cursor {c['accent']}",
+    f"cursor_text_color {c['accentForeground']}",
+    f"selection_background {c['accentMuted']}",
+    f"selection_foreground {c['text']}",
+    f"active_tab_foreground {c['accentForeground']}",
+    f"active_tab_background {c['accent']}",
+    f"inactive_tab_foreground {c['textSecondary']}",
+    f"inactive_tab_background {c['backgroundDark']}",
+    f"tab_bar_background {c['backgroundDark']}",
+    f"color0 {c['terminalBlack']}",
+    f"color1 {c['terminalRed']}",
+    f"color2 {c['terminalGreen']}",
+    f"color3 {c['terminalYellow']}",
+    f"color4 {c['terminalBlue']}",
+    f"color5 {c['terminalMagenta']}",
+    f"color6 {c['terminalCyan']}",
+    f"color7 {c['terminalWhite']}",
+    f"color8 {c['terminalBrightBlack']}",
+    f"color9 {c['terminalBrightRed']}",
+    f"color10 {c['terminalBrightGreen']}",
+    f"color11 {c['terminalBrightYellow']}",
+    f"color12 {c['terminalBrightBlue']}",
+    f"color13 {c['terminalBrightMagenta']}",
+    f"color14 {c['terminalBrightCyan']}",
+    f"color15 {c['terminalBrightWhite']}",
+]
+with open(sys.argv[2], "w") as f:
+    f.write("\n".join(lines) + "\n")
+PY
+    pkill -USR1 kitty >/dev/null 2>&1 || true
+}
+
+apply_kdeglobals() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    local kde_file="$HOME/.config/kdeglobals"
+    python3 - "$theme_json" "$kde_file" <<'PY'
+import configparser, json, os, sys
+
+with open(sys.argv[1]) as f:
+    data = json.load(f)
+c = data["colors"]
+
+def rgb(h):
+    h = h.lstrip("#")
+    return f"{int(h[0:2], 16)},{int(h[2:4], 16)},{int(h[4:6], 16)}"
+
+cfg = configparser.ConfigParser(interpolation=None)
+cfg.optionxform = str
+if os.path.exists(sys.argv[2]):
+    cfg.read(sys.argv[2])
+
+win_bg = rgb(c["background"])
+view_bg = rgb(c.get("backgroundDark", c["background"]))
+alt_bg = rgb(c["surface"])
+hover_bg = rgb(c["surfaceHover"])
+accent = rgb(c["accent"])
+accent_fg = rgb(c["accentForeground"])
+text = rgb(c["text"])
+text_muted = rgb(c["textMuted"])
+err = rgb(c["error"])
+warn = rgb(c["warning"])
+ok = rgb(c["success"])
+
+sections = {
+    "Colors:Window": {
+        "BackgroundNormal": win_bg,
+        "BackgroundAlternate": alt_bg,
+        "DecorationFocus": accent,
+        "DecorationHover": accent,
+        "ForegroundActive": accent,
+        "ForegroundInactive": text_muted,
+        "ForegroundLink": accent,
+        "ForegroundNegative": err,
+        "ForegroundNeutral": warn,
+        "ForegroundNormal": text,
+        "ForegroundPositive": ok,
+        "ForegroundVisited": accent,
+    },
+    "Colors:View": {
+        "BackgroundNormal": view_bg,
+        "BackgroundAlternate": alt_bg,
+        "DecorationFocus": accent,
+        "DecorationHover": hover_bg,
+        "ForegroundActive": accent,
+        "ForegroundInactive": text_muted,
+        "ForegroundLink": accent,
+        "ForegroundNegative": err,
+        "ForegroundNeutral": warn,
+        "ForegroundNormal": text,
+        "ForegroundPositive": ok,
+        "ForegroundVisited": accent,
+    },
+    "Colors:Button": {
+        "BackgroundNormal": alt_bg,
+        "BackgroundAlternate": hover_bg,
+        "DecorationFocus": accent,
+        "DecorationHover": accent,
+        "ForegroundActive": accent,
+        "ForegroundInactive": text_muted,
+        "ForegroundNormal": text,
+    },
+    "Colors:Selection": {
+        "BackgroundNormal": accent,
+        "BackgroundAlternate": accent,
+        "DecorationFocus": accent,
+        "DecorationHover": accent,
+        "ForegroundActive": accent_fg,
+        "ForegroundInactive": accent_fg,
+        "ForegroundNormal": accent_fg,
+    },
+    "Colors:Header": {
+        "BackgroundNormal": view_bg,
+        "BackgroundAlternate": alt_bg,
+        "ForegroundNormal": text,
+        "ForegroundInactive": text_muted,
+    },
+    "Colors:Tooltip": {
+        "BackgroundNormal": alt_bg,
+        "BackgroundAlternate": win_bg,
+        "ForegroundNormal": text,
+        "ForegroundInactive": text_muted,
+    },
+    "Icons": {
+        "Theme": "Papirus-Dark",
+    },
+    "General": {
+        "ColorScheme": data.get("name", "JuxTheme"),
+        "TerminalApplication": "kitty",
+    },
+}
+
+for sec, vals in sections.items():
+    if not cfg.has_section(sec):
+        cfg.add_section(sec)
+    for k, v in vals.items():
+        cfg.set(sec, k, v)
+
+with open(sys.argv[2], "w") as f:
+    cfg.write(f, space_around_delimiters=False)
+PY
+}
+
+apply_firefox() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    local ff_css="$HOME/.cache/sunflower-firefox-colors.css"
+    mkdir -p "$HOME/.cache"
+    python3 - "$theme_json" "$ff_css" <<'PY'
+import json, sys
+
+with open(sys.argv[1]) as f:
+    data = json.load(f)
+c = data["colors"]
+
+def rgba(h, alpha=0.75):
+    h = h.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return f"rgba({r}, {g}, {b}, {alpha})"
+
+bg = c["background"]
+surface = c["surface"]
+mantle = c.get("backgroundDark", bg)
+
+lines = [
+    f"/* Generated by sunflower-theme ({data.get('id', '')}) */",
+    ":root {",
+    f"  --sf-bg: {bg} !important;",
+    f"  --sf-surface: {surface} !important;",
+    f"  --sf-mantle: {mantle} !important;",
+    f"  --sf-bg-glass: {rgba(bg, 0.75)} !important;",
+    f"  --sf-surface-glass: {rgba(surface, 0.75)} !important;",
+    f"  --sf-mantle-glass: {rgba(mantle, 0.75)} !important;",
+    f"  --sf-accent: {c['accent']} !important;",
+    f"  --sf-fg: {c['text']} !important;",
+    f"  --sf-muted: {c['textMuted']} !important;",
+    f"  --sf-border: {c['border']} !important;",
+    f"  --sf-surface-hover: {c.get('surfaceHover', surface)} !important;",
+    f"  --sf-accent-fg: {c.get('accentForeground', c['text'])} !important;",
+    "}",
+]
+with open(sys.argv[2], "w") as f:
+    f.write("\n".join(lines) + "\n")
+PY
+}
+
+main() {
+    resolve_theme "$@"
+    validate_theme
+    apply_kreo
+    activate_theme_links
+    apply_gtk
+    apply_kvantum
+    apply_kitty
+    apply_kdeglobals
+    apply_firefox
+    save_active_theme
+
+    reload_hyprland
+    reload_kitty
+    reload_tmux
+    refresh_zsh
+    printf '%s\n' "Sunflower theme: $selected"
+}
+main "$@"

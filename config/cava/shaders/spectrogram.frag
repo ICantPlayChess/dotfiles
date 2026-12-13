@@ -1,0 +1,1 @@
+/home/shane/dotfiles/.config/cava/shaders/spectrogram.frag

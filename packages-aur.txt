@@ -1,0 +1,6 @@
+eww
+hyprmod
+otf-nothing-font-git
+papirus-folders
+python-pywalfox
+ttf-tabler-icons
