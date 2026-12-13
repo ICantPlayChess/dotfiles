@@ -453,7 +453,8 @@ Scope {
                 precision: SystemClock.Minutes
             }
 
-            readonly property string timeStr: Qt.formatDateTime(sysClock.date, "HH:mm")
+            readonly property string timeStr: Qt.formatDateTime(sysClock.date, "h:mm AP").split(" ")[0]
+            readonly property string meridiemStr: Qt.formatDateTime(sysClock.date, "AP")
             readonly property string dateStr: Qt.formatDate(sysClock.date, "dddd, dd MMM")
 
             // Full-Bleed Blurred Wallpaper Backdrop + Vignette
@@ -560,6 +561,22 @@ Scope {
                                     color: parent.ch === ":" ? Core.Theme.accent : Core.Theme.foreground
                                     horizontalAlignment: Text.AlignHCenter
                                 }
+                            }
+                        }
+
+                        Item {
+                            width: meridiemText.implicitWidth + 10
+                            height: 140
+
+                            Text {
+                                id: meridiemText
+                                anchors.right: parent.right
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 24
+                                text: surface.meridiemStr
+                                font.family: "Ndot 57"
+                                font.pixelSize: 28
+                                color: Core.Theme.foregroundMuted
                             }
                         }
                     }
