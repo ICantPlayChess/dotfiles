@@ -174,7 +174,48 @@ QtObject {
         ])
     }
 
+    readonly property int screenCount: Quickshell.screens.length
+    property bool _screensInitialized: false
+
+    property Timer screenReapplyTimer: Timer {
+        interval: 400
+        repeat: false
+        onTriggered: {
+            const cur = root.current
+            if (!cur || cur.length === 0)
+                return
+
+            if (root.isVideoPath(cur)) {
+                Quickshell.execDetached([
+                    "sh",
+                    "-c",
+                    "if [ -f \"$1\" ]; then pkill -x mpvpaper 2>/dev/null || true; i=0; while pgrep -x mpvpaper >/dev/null 2>&1 && [ \"$i\" -lt 10 ]; do sleep 0.05; i=$((i + 1)); done; nohup mpvpaper -o \"no-audio loop hwdec=auto\" '*' \"$1\" >/dev/null 2>&1 & fi",
+                    "sh",
+                    cur
+                ])
+            } else {
+                Quickshell.execDetached([
+                    "sh",
+                    "-c",
+                    "if [ -f \"$1\" ]; then awww img \"$1\" --transition-type none >/dev/null 2>&1; fi",
+                    "sh",
+                    cur
+                ])
+            }
+        }
+    }
+
+    onScreenCountChanged: {
+        if (!root._screensInitialized) {
+            root._screensInitialized = true
+            return
+        }
+        if (root.screenCount > 0)
+            root.screenReapplyTimer.restart()
+    }
+
     Component.onCompleted: {
+        root._screensInitialized = true
         const cur = root.current
         if (!cur || cur.length === 0)
             return
