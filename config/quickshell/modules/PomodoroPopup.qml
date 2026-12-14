@@ -13,23 +13,38 @@ FocusScope {
     property string launcherId: "pomodoro"
     readonly property bool open: Core.PopupManager.isOpen(root.launcherId)
 
-    property int cardWidth: 420
+    property int cardWidth: 480
     readonly property bool activeMode: Services.PomodoroService.phase === "focus" || Services.PomodoroService.phase === "rest"
     readonly property int viewHeight: root.activeMode ? 244 : 268
 
-    // 0 = Focus duration, 1 = Rest duration
+    // 0 = Focus duration, 1 = Rest duration, 2 = Cycles
     property int selectedField: 0
 
     function toggle() {
+        if (Services.PomodoroService.phase === "done") {
+            Services.PomodoroService.dismissDone();
+            return;
+        }
         Core.PopupManager.toggle(root.launcherId, 0, 0);
     }
 
     function show() {
+        if (Services.PomodoroService.phase === "done")
+            Services.PomodoroService.dismissDone();
         Core.PopupManager.open(root.launcherId, 0, 0);
     }
 
     function dismiss() {
         Core.PopupManager.close();
+    }
+
+    function adjustSelectedField(delta) {
+        if (root.selectedField === 0)
+            Services.PomodoroService.setFocusMinutes(Services.PomodoroService.focusMinutes + delta);
+        else if (root.selectedField === 1)
+            Services.PomodoroService.setRestMinutes(Services.PomodoroService.restMinutes + delta);
+        else
+            Services.PomodoroService.setTotalCycles(Services.PomodoroService.totalCycles + (delta > 0 ? 1 : -1));
     }
 
     onOpenChanged: {
@@ -80,26 +95,26 @@ FocusScope {
                 return;
             }
 
-            if (event.key === Qt.Key_Left || event.key === Qt.Key_Right || event.key === Qt.Key_Tab) {
-                root.selectedField = root.selectedField === 0 ? 1 : 0;
+            if (event.key === Qt.Key_Right || event.key === Qt.Key_Tab) {
+                root.selectedField = (root.selectedField + 1) % 3;
+                event.accepted = true;
+                return;
+            }
+
+            if (event.key === Qt.Key_Left || event.key === Qt.Key_Backtab) {
+                root.selectedField = (root.selectedField + 2) % 3;
                 event.accepted = true;
                 return;
             }
 
             if (event.key === Qt.Key_Up || event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
-                if (root.selectedField === 0)
-                    Services.PomodoroService.setFocusMinutes(Services.PomodoroService.focusMinutes + step);
-                else
-                    Services.PomodoroService.setRestMinutes(Services.PomodoroService.restMinutes + step);
+                root.adjustSelectedField(step);
                 event.accepted = true;
                 return;
             }
 
             if (event.key === Qt.Key_Down || event.key === Qt.Key_Minus) {
-                if (root.selectedField === 0)
-                    Services.PomodoroService.setFocusMinutes(Services.PomodoroService.focusMinutes - step);
-                else
-                    Services.PomodoroService.setRestMinutes(Services.PomodoroService.restMinutes - step);
+                root.adjustSelectedField(-step);
                 event.accepted = true;
                 return;
             }
@@ -154,6 +169,26 @@ FocusScope {
             }
 
             Rectangle {
+                visible: root.activeMode
+                implicitWidth: cycleBadge.implicitWidth + 14
+                implicitHeight: 20
+                radius: 10
+                color: Qt.alpha(Core.Theme.accent, 0.16)
+                border.width: 1
+                border.color: Qt.alpha(Core.Theme.accent, 0.40)
+
+                Text {
+                    id: cycleBadge
+                    anchors.centerIn: parent
+                    text: "Cycle " + Services.PomodoroService.currentCycle + " / " + Services.PomodoroService.totalCycles
+                    color: Core.Theme.accent
+                    font.family: Core.Theme.fontMono
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                }
+            }
+
+            Rectangle {
                 visible: root.activeMode && !Services.PomodoroService.running
                 implicitWidth: pausedLabel.implicitWidth + 14
                 implicitHeight: 20
@@ -178,7 +213,7 @@ FocusScope {
             }
 
             Text {
-                text: root.activeMode ? "Space pause  ·  Esc close" : "←/→ field  ·  ↑/↓ min  ·  Enter start"
+                text: root.activeMode ? "Space pause  ·  Esc close" : "←/→ field  ·  ↑/↓ adjust  ·  Enter start"
                 color: Core.Theme.textMuted
                 font.family: Core.Theme.fontFamily
                 font.pixelSize: 11
@@ -200,7 +235,7 @@ FocusScope {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 10
+                spacing: 8
 
                 // Focus duration card
                 DurationCard {
@@ -208,7 +243,7 @@ FocusScope {
                     Layout.preferredHeight: 112
                     title: "FOCUS"
                     subtitle: "Main"
-                    minutes: Services.PomodoroService.focusMinutes
+                    valueText: Services.PomodoroService.focusMinutes + "m"
                     selected: root.selectedField === 0
                     accentColor: Core.Theme.accent
                     onSelectedClicked: root.selectedField = 0
@@ -224,7 +259,7 @@ FocusScope {
                     Layout.preferredHeight: 112
                     title: "REST"
                     subtitle: "Break"
-                    minutes: Services.PomodoroService.restMinutes
+                    valueText: Services.PomodoroService.restMinutes + "m"
                     selected: root.selectedField === 1
                     accentColor: Core.Theme.accentHover
                     onSelectedClicked: root.selectedField = 1
@@ -233,29 +268,45 @@ FocusScope {
                         Services.PomodoroService.setRestMinutes(Services.PomodoroService.restMinutes + delta);
                     }
                 }
+
+                // Cycles count card
+                DurationCard {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 112
+                    title: "CYCLES"
+                    subtitle: "Repeats"
+                    valueText: Services.PomodoroService.totalCycles + "×"
+                    selected: root.selectedField === 2
+                    accentColor: Core.Theme.accentActive
+                    onSelectedClicked: root.selectedField = 2
+                    onDeltaRequested: function (delta) {
+                        root.selectedField = 2;
+                        Services.PomodoroService.setTotalCycles(Services.PomodoroService.totalCycles + delta);
+                    }
+                }
             }
 
             // Presets + Start
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 6
 
                 PresetChip {
-                    label: "25 / 5"
-                    active: Services.PomodoroService.focusMinutes === 25 && Services.PomodoroService.restMinutes === 5
-                    onClicked: Services.PomodoroService.setPreset(25, 5)
+                    label: "25 / 5 × 4"
+                    active: Services.PomodoroService.focusMinutes === 25 && Services.PomodoroService.restMinutes === 5 && Services.PomodoroService.totalCycles === 4
+                    onClicked: Services.PomodoroService.setPreset(25, 5, 4)
                 }
 
                 PresetChip {
-                    label: "50 / 10"
-                    active: Services.PomodoroService.focusMinutes === 50 && Services.PomodoroService.restMinutes === 10
-                    onClicked: Services.PomodoroService.setPreset(50, 10)
+                    label: "50 / 10 × 2"
+                    active: Services.PomodoroService.focusMinutes === 50 && Services.PomodoroService.restMinutes === 10 && Services.PomodoroService.totalCycles === 2
+                    onClicked: Services.PomodoroService.setPreset(50, 10, 2)
                 }
 
                 PresetChip {
-                    label: "45 / 15"
-                    active: Services.PomodoroService.focusMinutes === 45 && Services.PomodoroService.restMinutes === 15
-                    onClicked: Services.PomodoroService.setPreset(45, 15)
+                    label: "45 / 15 × 3"
+                    active: Services.PomodoroService.focusMinutes === 45 && Services.PomodoroService.restMinutes === 15 && Services.PomodoroService.totalCycles === 3
+                    onClicked: Services.PomodoroService.setPreset(45, 15, 3)
                 }
 
                 Item {
@@ -263,7 +314,7 @@ FocusScope {
                 }
 
                 Rectangle {
-                    implicitWidth: startText.implicitWidth + 28
+                    implicitWidth: startText.implicitWidth + 24
                     implicitHeight: 34
                     radius: Core.Theme.radiusSmall
                     color: startMouse.containsMouse ? Core.Theme.accentHover : Core.Theme.accent
@@ -347,7 +398,9 @@ FocusScope {
                 }
 
                 ActionPill {
-                    label: Services.PomodoroService.phase === "focus" ? "Skip to Rest" : "Finish"
+                    label: Services.PomodoroService.phase === "focus"
+                        ? "Skip to Rest"
+                        : (Services.PomodoroService.currentCycle < Services.PomodoroService.totalCycles ? "Next Cycle" : "Finish")
                     onClicked: Services.PomodoroService.skipPhase()
                 }
 
@@ -364,7 +417,7 @@ FocusScope {
 
         property string title: ""
         property string subtitle: ""
-        property int minutes: 25
+        property string valueText: "25m"
         property bool selected: false
         property color accentColor: Core.Theme.accent
 
@@ -401,7 +454,7 @@ FocusScope {
                     text: card.title
                     color: card.selected ? card.accentColor : Core.Theme.textSecondary
                     font.family: "Ndot 57"
-                    font.pixelSize: 13
+                    font.pixelSize: 12
                     font.letterSpacing: 1
                 }
 
@@ -413,14 +466,14 @@ FocusScope {
                     text: card.subtitle
                     color: Core.Theme.textMuted
                     font.family: Core.Theme.fontFamily
-                    font.pixelSize: 11
+                    font.pixelSize: 10
                 }
             }
 
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 6
+                spacing: 4
 
                 StepButton {
                     symbol: "−"
@@ -433,10 +486,10 @@ FocusScope {
 
                     Text {
                         anchors.centerIn: parent
-                        text: card.minutes + "m"
+                        text: card.valueText
                         color: Core.Theme.text
                         font.family: "Ndot 57"
-                        font.pixelSize: 28
+                        font.pixelSize: 24
                     }
                 }
 
@@ -454,9 +507,9 @@ FocusScope {
         property string symbol: "+"
         signal clicked
 
-        implicitWidth: 30
-        implicitHeight: 30
-        radius: 8
+        implicitWidth: 26
+        implicitHeight: 26
+        radius: 7
         color: btnMouse.containsMouse ? Core.Theme.surfaceHover : Core.Theme.surfaceActive
         border.width: 1
         border.color: Core.Theme.border
@@ -466,7 +519,7 @@ FocusScope {
             text: btn.symbol
             color: Core.Theme.text
             font.family: Core.Theme.fontMono
-            font.pixelSize: 15
+            font.pixelSize: 14
             font.weight: Font.Bold
         }
 
@@ -486,7 +539,7 @@ FocusScope {
         property bool active: false
         signal clicked
 
-        implicitWidth: chipText.implicitWidth + 18
+        implicitWidth: chipText.implicitWidth + 14
         implicitHeight: 28
         radius: 14
         color: chip.active
@@ -501,7 +554,7 @@ FocusScope {
             text: chip.label
             color: chip.active ? Core.Theme.accent : Core.Theme.textSecondary
             font.family: Core.Theme.fontMono
-            font.pixelSize: 11
+            font.pixelSize: 10
             font.weight: Font.Medium
         }
 

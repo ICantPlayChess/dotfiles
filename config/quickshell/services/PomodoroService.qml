@@ -9,6 +9,8 @@ QtObject {
 
     property int focusMinutes: 25
     property int restMinutes: 5
+    property int totalCycles: 4
+    property int currentCycle: 1
 
     // "idle" | "focus" | "rest" | "done"
     property string phase: "idle"
@@ -33,6 +35,10 @@ QtObject {
         return Math.max(1, Math.min(60, Math.round(minutes)))
     }
 
+    function clampCycles(cycles) {
+        return Math.max(1, Math.min(12, Math.round(cycles)))
+    }
+
     function setFocusMinutes(minutes) {
         root.focusMinutes = root.clampFocus(minutes)
         if (root.phase === "idle") {
@@ -45,9 +51,15 @@ QtObject {
         root.restMinutes = root.clampRest(minutes)
     }
 
-    function setPreset(focusM, restM) {
+    function setTotalCycles(cycles) {
+        root.totalCycles = root.clampCycles(cycles)
+    }
+
+    function setPreset(focusM, restM, cycles) {
         root.setFocusMinutes(focusM)
         root.setRestMinutes(restM)
+        if (cycles !== undefined)
+            root.setTotalCycles(cycles)
     }
 
     function formattedTime(seconds) {
@@ -66,6 +78,7 @@ QtObject {
     }
 
     function start() {
+        root.currentCycle = 1
         root.phase = "focus"
         root.totalSeconds = root.focusMinutes * 60
         root.remainingSeconds = root.totalSeconds
@@ -97,12 +110,13 @@ QtObject {
         root.running = false
         root.flashing = false
         flashTimer.stop()
+        root.currentCycle = 1
         root.phase = "idle"
         root.totalSeconds = root.focusMinutes * 60
         root.remainingSeconds = root.totalSeconds
     }
 
-    function skipPhase() {
+    function advancePhase() {
         if (root.phase === "focus") {
             root.phase = "rest"
             root.totalSeconds = root.restMinutes * 60
@@ -111,12 +125,26 @@ QtObject {
             root.triggerFlash()
             root.phaseTransitioned("rest")
         } else if (root.phase === "rest") {
-            root.phase = "done"
-            root.running = false
-            root.remainingSeconds = 0
-            root.triggerFlash()
-            root.phaseTransitioned("done")
+            if (root.currentCycle < root.totalCycles) {
+                root.currentCycle += 1
+                root.phase = "focus"
+                root.totalSeconds = root.focusMinutes * 60
+                root.remainingSeconds = root.totalSeconds
+                root.running = true
+                root.triggerFlash()
+                root.phaseTransitioned("focus")
+            } else {
+                root.phase = "done"
+                root.running = false
+                root.remainingSeconds = 0
+                root.triggerFlash()
+                root.phaseTransitioned("done")
+            }
         }
+    }
+
+    function skipPhase() {
+        root.advancePhase()
     }
 
     function dismissDone() {
@@ -136,19 +164,7 @@ QtObject {
             }
 
             root.remainingSeconds = 0
-
-            if (root.phase === "focus") {
-                root.phase = "rest"
-                root.totalSeconds = root.restMinutes * 60
-                root.remainingSeconds = root.totalSeconds
-                root.triggerFlash()
-                root.phaseTransitioned("rest")
-            } else if (root.phase === "rest") {
-                root.phase = "done"
-                root.running = false
-                root.triggerFlash()
-                root.phaseTransitioned("done")
-            }
+            root.advancePhase()
         }
     }
 

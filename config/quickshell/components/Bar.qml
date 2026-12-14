@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 
 import Quickshell
@@ -52,8 +53,8 @@ PanelWindow {
 
     WlrLayershell.namespace: "sunflower-bar"
 
-    // Keyboard only while a launcher is up; the bar itself never wants focus.
-    WlrLayershell.keyboardFocus: root.launcherOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    // Keyboard while a launcher is up or the Pomodoro DONE banner is active.
+    WlrLayershell.keyboardFocus: (root.launcherOpen || root.pomodoroDoneActive) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Where the surface sits inside the window. Reproduces the old geometry: the
     // pill used to be centred in a (pillHeight + 20) window.
@@ -343,6 +344,14 @@ PanelWindow {
         }
     }
 
+    onPomodoroDoneActiveChanged: {
+        if (root.pomodoroDoneActive) {
+            Qt.callLater(function () {
+                doneFocusScope.forceActiveFocus();
+            });
+        }
+    }
+
     Connections {
         target: Services.PomodoroService
         function onFlashTriggerChanged() {
@@ -618,38 +627,55 @@ PanelWindow {
         }
 
         // POMODORO COMPLETION ("DONE") EXPANSION
-        RowLayout {
-            id: pomodoroDoneView
+        FocusScope {
+            id: doneFocusScope
 
-            anchors.centerIn: parent
-            spacing: 10
-
-            opacity: root.doneMix
-            visible: opacity > 0.01 && !root.launcherOpen
-
-            Text {
-                text: "DONE"
-                color: Core.Theme.accent
-                font.family: "Ndot 57"
-                font.pixelSize: 22
-                font.letterSpacing: 2.5
-            }
-
-            Text {
-                text: "·  click to dismiss"
-                color: Core.Theme.textMuted
-                font.family: Core.Theme.fontFamily
-                font.pixelSize: 11
-            }
-        }
-
-        MouseArea {
             anchors.fill: parent
-            enabled: root.pomodoroDoneActive
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            z: 5
-            onClicked: Services.PomodoroService.dismissDone()
+            focus: root.pomodoroDoneActive
+
+            Keys.onEscapePressed: function (event) {
+                if (root.pomodoroDoneActive) {
+                    Services.PomodoroService.dismissDone();
+                    event.accepted = true;
+                }
+            }
+
+            RowLayout {
+                id: pomodoroDoneView
+
+                anchors.centerIn: parent
+                spacing: 10
+
+                opacity: root.doneMix
+                visible: opacity > 0.01 && !root.launcherOpen
+
+                Text {
+                    text: "DONE"
+                    color: Core.Theme.accent
+                    font.family: "Ndot 57"
+                    font.pixelSize: 22
+                    font.letterSpacing: 2.5
+                }
+
+                Rectangle {
+                    implicitWidth: escBadgeText.implicitWidth + 12
+                    implicitHeight: 20
+                    radius: 6
+                    color: Core.Theme.surface
+                    border.width: 1
+                    border.color: Qt.alpha(Core.Theme.accent, 0.45)
+
+                    Text {
+                        id: escBadgeText
+                        anchors.centerIn: parent
+                        text: "ESC"
+                        color: Core.Theme.textSecondary
+                        font.family: Core.Theme.fontMono
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                    }
+                }
+            }
         }
 
         // POMODORO PHASE FLASH OVERLAY
@@ -661,20 +687,39 @@ PanelWindow {
             z: 6
         }
 
-        // POMODORO UNDER-PILL PROGRESS BAR
+        // POMODORO UNDER-PILL PROGRESS BAR (clipped to exact pill curvature)
         Rectangle {
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            height: 2.5
-            width: parent.width * Services.PomodoroService.progress
-            color: Services.PomodoroService.phase === "focus" ? Core.Theme.accent : Core.Theme.accentHover
+            id: pomodoroProgressMask
+            anchors.fill: parent
+            radius: surface.radius
+            color: "white"
+            visible: false
+            layer.enabled: true
+        }
+
+        Item {
+            anchors.fill: parent
             visible: root.pomodoroRunningPhase && !root.launcherOpen
             z: 7
 
-            Behavior on width {
-                NumberAnimation {
-                    duration: 300
-                    easing.type: Easing.OutCubic
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: pomodoroProgressMask
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                height: 3
+                width: parent.width * Services.PomodoroService.progress
+                color: Services.PomodoroService.phase === "focus" ? Core.Theme.accent : Core.Theme.accentHover
+
+                Behavior on width {
+                    NumberAnimation {
+                        duration: 300
+                        easing.type: Easing.OutCubic
+                    }
                 }
             }
         }
