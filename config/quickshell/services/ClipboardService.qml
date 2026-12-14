@@ -89,7 +89,9 @@ Item {
 
         // No --type filter on purpose: cliphist stores images too, and pinning
         // this to text meant image copies never reached the history.
-        command: ["sh", "-c", "wl-paste --watch cliphist -max-items 30 store"]
+        // Kill any orphaned watcher from a previous qs session before exec'ing so
+        // only one wl-paste --watch cliphist daemon ever runs at a time.
+        command: ["sh", "-c", "pkill -f '^wl-paste --watch cliphist' 2>/dev/null || true; exec wl-paste --watch cliphist -max-items 30 store"]
 
         running: true
 

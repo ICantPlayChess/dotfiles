@@ -3,7 +3,6 @@
 
 hl.on("hyprland.start", function ()
     hl.exec_cmd("dbus-update-activation-environment --systemd --all")
-    hl.exec_cmd("env QSG_TRANSIENT_IMAGES=1 QS_ICON_THEME=Papirus-Dark qs")
-    hl.exec_cmd("xhost +SI:localuser:root")
-    hl.exec_cmd("eww daemon && eww open desktop_cava && eww open laptop_clock")
+    hl.exec_cmd("sh -c 'pgrep -x qs >/dev/null || flock -n /run/user/$(id -u)/quickshell-watchdog.lock sh -c \"while [ -n \\\"\\$WAYLAND_DISPLAY\\\" ] && [ -S \\\"\\${XDG_RUNTIME_DIR}/\\${WAYLAND_DISPLAY}\\\" ]; do QS_ICON_THEME=Papirus-Dark qs; [ \\$? -eq 0 ] && break; sleep 1; done\"'")
+    hl.exec_cmd("eww daemon && eww open laptop_clock")
 end)

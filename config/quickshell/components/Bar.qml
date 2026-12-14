@@ -542,6 +542,8 @@ PanelWindow {
                     id: bannerCover
                     anchors.fill: parent
                     source: Core.OsdController.greetingActive ? "" : Services.MprisService.artUrl
+                    sourceSize.width: 96
+                    sourceSize.height: 96
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     visible: !Core.OsdController.greetingActive && status === Image.Ready && source !== ""
@@ -890,6 +892,8 @@ PanelWindow {
                         id: coverImg
                         anchors.fill: parent
                         source: Services.MprisService.artUrl
+                        sourceSize.width: 128
+                        sourceSize.height: 128
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         visible: status === Image.Ready && source !== ""
