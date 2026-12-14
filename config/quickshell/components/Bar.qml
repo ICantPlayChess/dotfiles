@@ -61,7 +61,7 @@ PanelWindow {
 
     // Launchers
 
-    readonly property var launchers: [appLauncher, wallpaperPicker, themePicker, clipboardView, emojiPicker]
+    readonly property var launchers: [appLauncher, wallpaperPicker, themePicker, clipboardView, emojiPicker, pomodoroPopup]
 
     readonly property var activeLauncher: {
         const list = root.launchers;
@@ -303,6 +303,53 @@ PanelWindow {
         }
     }
 
+    // Pomodoro island states (under-pill progress, phase flash alert, DONE expansion)
+
+    readonly property bool pomodoroRunningPhase: Services.PomodoroService.phase === "focus" || Services.PomodoroService.phase === "rest"
+
+    readonly property bool pomodoroDoneActive: Services.PomodoroService.phase === "done" && !root.expanded && !root.launcherOpen && !root.osd
+
+    property real doneMix: root.pomodoroDoneActive ? 1.0 : 0.0
+
+    Behavior on doneMix {
+        NumberAnimation {
+            duration: root.launcherOpen ? 0 : Core.Theme.barRevealDuration
+            easing.type: Easing.OutQuint
+        }
+    }
+
+    property real pomodoroFlashAlpha: 0.0
+
+    SequentialAnimation {
+        id: pomodoroFlashAnim
+        loops: 3
+
+        NumberAnimation {
+            target: root
+            property: "pomodoroFlashAlpha"
+            from: 0.0
+            to: 1.0
+            duration: 160
+            easing.type: Easing.OutQuad
+        }
+
+        NumberAnimation {
+            target: root
+            property: "pomodoroFlashAlpha"
+            from: 1.0
+            to: 0.0
+            duration: 240
+            easing.type: Easing.InQuad
+        }
+    }
+
+    Connections {
+        target: Services.PomodoroService
+        function onFlashTriggerChanged() {
+            pomodoroFlashAnim.restart();
+        }
+    }
+
     readonly property real wingWidth: Math.max(leftWing.implicitWidth, rightWing.implicitWidth)
 
     readonly property real expandedBarWidth: Math.min(root.width > 0 ? root.width - 16 : 1900, clockModule.implicitWidth + (root.wingWidth * 2) + 32)
@@ -322,7 +369,13 @@ PanelWindow {
 
     readonly property real normalBarWidth: root.collapsedBarWidth + (root.expandedBarWidth - root.collapsedBarWidth) * root.reveal
 
-    readonly property real barContentWidth: root.normalBarWidth + (osdView.implicitWidth + 24 - root.normalBarWidth) * root.osdMix
+    readonly property real barWithOsdWidth: root.normalBarWidth + (osdView.implicitWidth + 24 - root.normalBarWidth) * root.osdMix
+
+    readonly property real doneWidth: 224
+
+    readonly property real doneHeight: Core.Theme.pillHeight + 12
+
+    readonly property real barContentWidth: root.barWithOsdWidth + (root.doneWidth - root.barWithOsdWidth) * root.doneMix
 
     // Surface geometry
     //
@@ -341,7 +394,9 @@ PanelWindow {
 
     readonly property real targetWidth: root.popupShape ? root.activeLauncher.cardWidth : (root.mediaDrawerOpen ? Math.max(root.barContentWidth, root.collapsedBarWidth + (root.drawerWidth - root.collapsedBarWidth) * root.reveal) : root.barContentWidth)
 
-    readonly property real targetHeight: root.popupShape ? root.activeLauncher.viewHeight : (root.mediaDrawerOpen ? root.drawerHeight : Core.Theme.pillHeight)
+    readonly property real barTargetHeight: Core.Theme.pillHeight + (root.doneHeight - Core.Theme.pillHeight) * root.doneMix
+
+    readonly property real targetHeight: root.popupShape ? root.activeLauncher.viewHeight : (root.mediaDrawerOpen ? root.drawerHeight : root.barTargetHeight)
 
     readonly property real targetRadius: Core.Theme.radius
 
@@ -376,8 +431,11 @@ PanelWindow {
 
         color: "transparent"
 
-        border.width: Core.Theme.borderWidth
-        border.color: Core.Theme.border
+        readonly property real accentRingMix: Math.max(root.pomodoroFlashAlpha, root.doneMix * 0.85)
+        border.width: Core.Theme.borderWidth + (accentRingMix > 0.05 ? 1 : 0)
+        border.color: accentRingMix > 0.01
+            ? Qt.tint(Core.Theme.border, Qt.alpha(Core.Theme.accent, accentRingMix))
+            : Core.Theme.border
     }
 
     // THE SURFACE
@@ -555,8 +613,70 @@ PanelWindow {
             height: Core.Theme.moduleHeight
             reveal: root.reveal
 
-            opacity: (1.0 - root.osdMix) * (1.0 - root.bannerMix)
+            opacity: (1.0 - root.osdMix) * (1.0 - root.bannerMix) * (1.0 - root.doneMix)
             visible: opacity > 0.01 && !root.launcherOpen
+        }
+
+        // POMODORO COMPLETION ("DONE") EXPANSION
+        RowLayout {
+            id: pomodoroDoneView
+
+            anchors.centerIn: parent
+            spacing: 10
+
+            opacity: root.doneMix
+            visible: opacity > 0.01 && !root.launcherOpen
+
+            Text {
+                text: "DONE"
+                color: Core.Theme.accent
+                font.family: "Ndot 57"
+                font.pixelSize: 22
+                font.letterSpacing: 2.5
+            }
+
+            Text {
+                text: "·  click to dismiss"
+                color: Core.Theme.textMuted
+                font.family: Core.Theme.fontFamily
+                font.pixelSize: 11
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            enabled: root.pomodoroDoneActive
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            z: 5
+            onClicked: Services.PomodoroService.dismissDone()
+        }
+
+        // POMODORO PHASE FLASH OVERLAY
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: Qt.alpha(Core.Theme.accent, root.pomodoroFlashAlpha * 0.22)
+            visible: root.pomodoroFlashAlpha > 0.01
+            z: 6
+        }
+
+        // POMODORO UNDER-PILL PROGRESS BAR
+        Rectangle {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            height: 2.5
+            width: parent.width * Services.PomodoroService.progress
+            color: Services.PomodoroService.phase === "focus" ? Core.Theme.accent : Core.Theme.accentHover
+            visible: root.pomodoroRunningPhase && !root.launcherOpen
+            z: 7
+
+            Behavior on width {
+                NumberAnimation {
+                    duration: 300
+                    easing.type: Easing.OutCubic
+                }
+            }
         }
 
         RowLayout {
@@ -960,6 +1080,12 @@ PanelWindow {
 
             Modules.EmojiPicker {
                 id: emojiPicker
+
+                anchors.fill: parent
+            }
+
+            Modules.PomodoroPopup {
+                id: pomodoroPopup
 
                 anchors.fill: parent
             }

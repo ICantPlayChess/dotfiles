@@ -14,3 +14,4 @@ singleton ThemeService 1.0 ThemeService.qml
 singleton ClipboardService 1.0 ClipboardService.qml
 singleton EmojiService 1.0 EmojiService.qml
 singleton SystemStatsService 1.0 SystemStatsService.qml
+singleton PomodoroService 1.0 PomodoroService.qml
