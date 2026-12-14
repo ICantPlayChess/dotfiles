@@ -1,22 +1,33 @@
 pragma Singleton
 
 import QtQuick
+import Quickshell.Io
 
-// Sunflower Pomodoro Timer Service
+// Sunflower Timer & Pomodoro Service
 
 QtObject {
     id: root
 
+    // "timer" | "pomodoro"
+    property string mode: "timer"
+
+    property int timerMinutes: 10
+    property string timerMessage: ""
     property int focusMinutes: 25
     property int restMinutes: 5
     property int totalCycles: 4
     property int currentCycle: 1
 
-    // "idle" | "focus" | "rest" | "done"
+    // "idle" | "timer" | "focus" | "rest" | "done"
     property string phase: "idle"
     property bool running: false
-    property int remainingSeconds: 25 * 60
-    property int totalSeconds: 25 * 60
+    property int remainingSeconds: 10 * 60
+    property int totalSeconds: 10 * 60
+
+    readonly property bool isActivePhase: root.phase === "timer" || root.phase === "focus" || root.phase === "rest"
+
+    // Only Pomodoro focus/rest phases show the under-pill progress bar
+    readonly property bool showProgressBar: root.mode === "pomodoro" && (root.phase === "focus" || root.phase === "rest")
 
     readonly property real progress: root.totalSeconds > 0
         ? Math.max(0.0, Math.min(1.0, 1.0 - (root.remainingSeconds / root.totalSeconds)))
@@ -26,6 +37,10 @@ QtObject {
     property bool flashing: false
 
     signal phaseTransitioned(string newPhase)
+
+    function clampTimer(minutes) {
+        return Math.max(1, Math.min(180, Math.round(minutes)))
+    }
 
     function clampFocus(minutes) {
         return Math.max(5, Math.min(120, Math.round(minutes)))
@@ -39,9 +54,32 @@ QtObject {
         return Math.max(1, Math.min(12, Math.round(cycles)))
     }
 
+    function setMode(newMode) {
+        if (newMode !== "timer" && newMode !== "pomodoro")
+            return
+
+        root.mode = newMode
+        if (root.phase === "idle") {
+            root.totalSeconds = (root.mode === "timer" ? root.timerMinutes : root.focusMinutes) * 60
+            root.remainingSeconds = root.totalSeconds
+        }
+    }
+
+    function setTimerMinutes(minutes) {
+        root.timerMinutes = root.clampTimer(minutes)
+        if (root.phase === "idle" && root.mode === "timer") {
+            root.totalSeconds = root.timerMinutes * 60
+            root.remainingSeconds = root.totalSeconds
+        }
+    }
+
+    function setTimerMessage(msg) {
+        root.timerMessage = msg !== undefined && msg !== null ? String(msg) : ""
+    }
+
     function setFocusMinutes(minutes) {
         root.focusMinutes = root.clampFocus(minutes)
-        if (root.phase === "idle") {
+        if (root.phase === "idle" && root.mode === "pomodoro") {
             root.totalSeconds = root.focusMinutes * 60
             root.remainingSeconds = root.totalSeconds
         }
@@ -77,29 +115,43 @@ QtObject {
         flashTimer.restart()
     }
 
+    function playBell() {
+        if (bellProcess.running)
+            bellProcess.running = false
+        bellProcess.running = true
+    }
+
     function start() {
+        root.flashing = false
+        if (root.mode === "timer") {
+            root.phase = "timer"
+            root.totalSeconds = root.timerMinutes * 60
+            root.remainingSeconds = root.totalSeconds
+            root.running = true
+            return
+        }
+
         root.currentCycle = 1
         root.phase = "focus"
         root.totalSeconds = root.focusMinutes * 60
         root.remainingSeconds = root.totalSeconds
         root.running = true
-        root.flashing = false
     }
 
     function pause() {
-        if (root.phase === "focus" || root.phase === "rest")
+        if (root.isActivePhase)
             root.running = false
     }
 
     function resume() {
-        if ((root.phase === "focus" || root.phase === "rest") && root.remainingSeconds > 0)
+        if (root.isActivePhase && root.remainingSeconds > 0)
             root.running = true
     }
 
     function togglePause() {
         if (root.running) {
             root.pause()
-        } else if (root.phase === "focus" || root.phase === "rest") {
+        } else if (root.isActivePhase) {
             root.resume()
         } else {
             root.start()
@@ -112,12 +164,19 @@ QtObject {
         flashTimer.stop()
         root.currentCycle = 1
         root.phase = "idle"
-        root.totalSeconds = root.focusMinutes * 60
+        root.totalSeconds = (root.mode === "timer" ? root.timerMinutes : root.focusMinutes) * 60
         root.remainingSeconds = root.totalSeconds
     }
 
     function advancePhase() {
-        if (root.phase === "focus") {
+        if (root.phase === "timer") {
+            root.phase = "done"
+            root.running = false
+            root.remainingSeconds = 0
+            root.triggerFlash()
+            root.playBell()
+            root.phaseTransitioned("done")
+        } else if (root.phase === "focus") {
             root.phase = "rest"
             root.totalSeconds = root.restMinutes * 60
             root.remainingSeconds = root.totalSeconds
@@ -138,24 +197,32 @@ QtObject {
                 root.running = false
                 root.remainingSeconds = 0
                 root.triggerFlash()
+                root.playBell()
                 root.phaseTransitioned("done")
             }
         }
     }
 
     function skipPhase() {
-        root.advancePhase()
+        if (root.mode === "pomodoro")
+            root.advancePhase()
     }
 
     function dismissDone() {
-        if (root.phase === "done")
+        if (root.phase === "done") {
+            root.timerMessage = ""
             root.reset()
+        }
+    }
+
+    property Process bellProcess: Process {
+        command: ["pw-play", "--volume", "0.45", "/usr/share/sounds/freedesktop/stereo/complete.oga"]
     }
 
     property Timer tickTimer: Timer {
         interval: 1000
         repeat: true
-        running: root.running && (root.phase === "focus" || root.phase === "rest")
+        running: root.running && root.isActivePhase
 
         onTriggered: {
             if (root.remainingSeconds > 1) {

@@ -306,7 +306,7 @@ PanelWindow {
 
     // Pomodoro island states (under-pill progress, phase flash alert, DONE expansion)
 
-    readonly property bool pomodoroRunningPhase: Services.PomodoroService.phase === "focus" || Services.PomodoroService.phase === "rest"
+    readonly property bool pomodoroRunningPhase: Services.PomodoroService.showProgressBar
 
     readonly property bool pomodoroDoneActive: Services.PomodoroService.phase === "done" && !root.expanded && !root.launcherOpen && !root.osd
 
@@ -380,7 +380,7 @@ PanelWindow {
 
     readonly property real barWithOsdWidth: root.normalBarWidth + (osdView.implicitWidth + 24 - root.normalBarWidth) * root.osdMix
 
-    readonly property real doneWidth: 224
+    readonly property real doneWidth: Math.max(224, Math.min(580, pomodoroDoneView.implicitWidth + 44))
 
     readonly property real doneHeight: Core.Theme.pillHeight + 12
 
@@ -650,11 +650,17 @@ PanelWindow {
                 visible: opacity > 0.01 && !root.launcherOpen
 
                 Text {
-                    text: "DONE"
+                    id: doneLabelText
+                    Layout.maximumWidth: 460
+                    text: {
+                        const msg = Services.PomodoroService.timerMessage.trim();
+                        return msg.length > 0 ? msg : "DONE";
+                    }
                     color: Core.Theme.accent
                     font.family: "Ndot 57"
-                    font.pixelSize: 22
-                    font.letterSpacing: 2.5
+                    font.pixelSize: text.length > 18 ? 16 : 22
+                    font.letterSpacing: text.length > 18 ? 1.2 : 2.5
+                    elide: Text.ElideRight
                 }
 
                 Rectangle {
@@ -1146,9 +1152,13 @@ PanelWindow {
 
         enabled: root.launcherOpen
 
-        acceptedButtons: Qt.LeftButton
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
 
-        onClicked: Core.PopupManager.close()
+        onClicked: function (mouse) {
+            const pt = mapToItem(surface, mouse.x, mouse.y);
+            if (!surface.contains(pt))
+                Core.PopupManager.close();
+        }
     }
 
     component Separator: Item {
