@@ -9,11 +9,17 @@ QtObject {
 
     property var items: []
     property bool ready: false
+    property bool requested: false
 
     readonly property string emojiPath: Quickshell.env("HOME") + "/.config/quickshell/assets/emoji.json"
 
+    function ensureLoaded() {
+        if (!root.requested)
+            root.requested = true;
+    }
+
     property FileView emojiFile: FileView {
-        path: root.emojiPath
+        path: root.requested ? root.emojiPath : ""
 
         blockLoading: false
         printErrors: false

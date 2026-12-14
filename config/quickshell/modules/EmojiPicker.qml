@@ -32,6 +32,10 @@ Components.LauncherView {
 
     property string pendingEmoji: ""
 
+    onDidOpen: {
+        Services.EmojiService.ensureLoaded();
+    }
+
     onAccepted: {
         insertSelected(false);
     }

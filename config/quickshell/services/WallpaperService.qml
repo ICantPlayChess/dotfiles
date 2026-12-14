@@ -148,6 +148,8 @@ QtObject {
 
     // Actions
 
+    readonly property string mpvOpts: "no-audio loop-file=inf hwdec=auto-safe demuxer-max-bytes=8M demuxer-max-back-bytes=2M vd-lavc-threads=2 profile=fast"
+
     function apply(path) {
         if (!path || path.length === 0)
             return
@@ -156,10 +158,11 @@ QtObject {
             Quickshell.execDetached([
                 "sh",
                 "-c",
-                "mkdir -p \"$(dirname \"$2\")\"; pkill -x mpvpaper 2>/dev/null || true; i=0; while pgrep -x mpvpaper >/dev/null 2>&1 && [ \"$i\" -lt 10 ]; do sleep 0.05; i=$((i + 1)); done; nohup mpvpaper -o \"no-audio loop hwdec=auto\" '*' \"$1\" >/dev/null 2>&1 & printf '%s\\n' \"$1\" > \"$2\"",
+                "mkdir -p \"$(dirname \"$2\")\"; pkill -x awww-daemon 2>/dev/null || true; pkill -x mpvpaper 2>/dev/null || true; i=0; while pgrep -x mpvpaper >/dev/null 2>&1 && [ \"$i\" -lt 10 ]; do sleep 0.05; i=$((i + 1)); done; nohup mpvpaper -o \"$3\" '*' \"$1\" >/dev/null 2>&1 & printf '%s\\n' \"$1\" > \"$2\"",
                 "sh",
                 path,
-                root.statePath
+                root.statePath,
+                root.mpvOpts
             ])
             return
         }
@@ -167,7 +170,7 @@ QtObject {
         Quickshell.execDetached([
             "sh",
             "-c",
-            "pkill -x mpvpaper 2>/dev/null || true; mkdir -p \"$(dirname \"$2\")\" && awww img \"$1\" --transition-type grow --transition-pos 0.5,0.5 --transition-duration 0.6 --transition-fps 60 && printf '%s\\n' \"$1\" > \"$2\"",
+            "pkill -x mpvpaper 2>/dev/null || true; if ! pgrep -x awww-daemon >/dev/null 2>&1; then nohup awww-daemon >/dev/null 2>&1 & sleep 0.25; fi; mkdir -p \"$(dirname \"$2\")\" && awww img \"$1\" --transition-type grow --transition-pos 0.5,0.5 --transition-duration 0.6 --transition-fps 60 && printf '%s\\n' \"$1\" > \"$2\"",
             "sh",
             path,
             root.statePath
@@ -189,15 +192,16 @@ QtObject {
                 Quickshell.execDetached([
                     "sh",
                     "-c",
-                    "if [ -f \"$1\" ]; then pkill -x mpvpaper 2>/dev/null || true; i=0; while pgrep -x mpvpaper >/dev/null 2>&1 && [ \"$i\" -lt 10 ]; do sleep 0.05; i=$((i + 1)); done; nohup mpvpaper -o \"no-audio loop hwdec=auto\" '*' \"$1\" >/dev/null 2>&1 & fi",
+                    "if [ -f \"$1\" ]; then pkill -x awww-daemon 2>/dev/null || true; pkill -x mpvpaper 2>/dev/null || true; i=0; while pgrep -x mpvpaper >/dev/null 2>&1 && [ \"$i\" -lt 10 ]; do sleep 0.05; i=$((i + 1)); done; nohup mpvpaper -o \"$2\" '*' \"$1\" >/dev/null 2>&1 & fi",
                     "sh",
-                    cur
+                    cur,
+                    root.mpvOpts
                 ])
             } else {
                 Quickshell.execDetached([
                     "sh",
                     "-c",
-                    "if [ -f \"$1\" ]; then awww img \"$1\" --transition-type none >/dev/null 2>&1; fi",
+                    "if [ -f \"$1\" ]; then pkill -x mpvpaper 2>/dev/null || true; if ! pgrep -x awww-daemon >/dev/null 2>&1; then nohup awww-daemon >/dev/null 2>&1 & sleep 0.25; fi; awww img \"$1\" --transition-type none >/dev/null 2>&1; fi",
                     "sh",
                     cur
                 ])
@@ -224,12 +228,19 @@ QtObject {
             Quickshell.execDetached([
                 "sh",
                 "-c",
-                "if [ -f \"$1\" ] && ! pgrep -x mpvpaper >/dev/null 2>&1; then nohup mpvpaper -o \"no-audio loop hwdec=auto\" '*' \"$1\" >/dev/null 2>&1 & fi",
+                "if [ -f \"$1\" ]; then pkill -x awww-daemon 2>/dev/null || true; if ! pgrep -x mpvpaper >/dev/null 2>&1; then nohup mpvpaper -o \"$2\" '*' \"$1\" >/dev/null 2>&1 & fi; fi",
+                "sh",
+                cur,
+                root.mpvOpts
+            ])
+        } else {
+            Quickshell.execDetached([
+                "sh",
+                "-c",
+                "pkill -x mpvpaper 2>/dev/null || true; if [ -f \"$1\" ] && ! pgrep -x awww-daemon >/dev/null 2>&1; then nohup awww-daemon >/dev/null 2>&1 & sleep 0.25; awww img \"$1\" --transition-type none >/dev/null 2>&1; fi",
                 "sh",
                 cur
             ])
-        } else {
-            Quickshell.execDetached(["sh", "-c", "pkill -x mpvpaper 2>/dev/null || true"])
         }
     }
 }

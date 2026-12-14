@@ -150,6 +150,7 @@ Components.PopupSurface {
                     height: 8
 
                     radius: Core.Theme.radiusSmall
+                    clip: true
 
                     color: Core.Theme.separator
 
@@ -179,44 +180,38 @@ Components.PopupSurface {
                                 easing.type: Easing.OutQuint
                             }
                         }
-                    }
 
-                    // Charging shimmer
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
+                        // Subtle breathing highlight inside the fill bar when charging
+                        Rectangle {
+                            id: chargeBreath
 
-                        width: 40
+                            anchors.fill: parent
+                            radius: parent.radius
+                            color: Core.Theme.text
+                            opacity: 0.0
+                            visible: popup.svc.charging
 
-                        radius: Core.Theme.radiusSmall
+                            SequentialAnimation on opacity {
+                                running: popup.open && popup.svc.charging
+                                loops: Animation.Infinite
 
-                        color: Core.Theme.text
+                                NumberAnimation {
+                                    to: 0.20
+                                    duration: 900
+                                    easing.type: Easing.InOutSine
+                                }
 
-                        opacity: popup.svc.charging ? 0.18 : 0.0
-
-                        visible: opacity > 0.01
-
-                        Behavior on opacity {
-                            NumberAnimation {
-                                duration: 200
-                                easing.type: Easing.OutQuint
+                                NumberAnimation {
+                                    to: 0.04
+                                    duration: 900
+                                    easing.type: Easing.InOutSine
+                                }
                             }
-                        }
-
-                        NumberAnimation on x {
-                            running: popup.open && popup.svc.charging
-                            loops: Animation.Infinite
-
-                            from: -40
-                            to: barTrack.width
-
-                            duration: 1600
-                            easing.type: Easing.InOutSine
                         }
                     }
                 }
 
-                // Footnote: health
+                // Footnote: health (only when supported; stateLabel is already in the header)
 
                 Text {
                     anchors.left: parent.left
@@ -224,7 +219,8 @@ Components.PopupSurface {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 8
 
-                    text: popup.svc.health >= 0 ? popup.svc.healthIcon + "  Health " + Math.round(popup.svc.health) + "%" : popup.svc.stateLabel
+                    visible: popup.svc.health >= 0
+                    text: popup.svc.health >= 0 ? popup.svc.healthIcon + "  Health " + Math.round(popup.svc.health) + "%" : ""
 
                     font.family: Core.Theme.fontFamily
                     font.pixelSize: Core.Theme.fontSizeSmall

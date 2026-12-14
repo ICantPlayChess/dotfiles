@@ -25,7 +25,7 @@ Components.LauncherView {
     // Enter or click applies the selected wallpaper.
     vimNavigation: true
 
-    readonly property var results: Services.WallpaperService.search(launcher.query)
+    readonly property var results: launcher.open ? Services.WallpaperService.search(launcher.query) : []
 
     property bool _syncingSelection: false
     property bool userNavigated: false
@@ -219,8 +219,9 @@ Components.LauncherView {
                         anchors.fill: parent
 
                         asynchronous: true
-                        cache: true
-                        sourceSize.width: 520
+                        cache: false
+                        sourceSize.width: 320
+                        sourceSize.height: 200
 
                         fillMode: Image.PreserveAspectCrop
                         source: "file://" + (cell.modelData.thumbPath || cell.modelData.path)

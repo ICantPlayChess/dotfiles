@@ -54,7 +54,7 @@ Item {
     Process {
         id: listProcess
 
-        command: ["sh", "-c", "cliphist list"]
+        command: ["sh", "-c", "cliphist list | head -n 30"]
 
         stdout: StdioCollector {
             onStreamFinished: {
@@ -89,7 +89,7 @@ Item {
 
         // No --type filter on purpose: cliphist stores images too, and pinning
         // this to text meant image copies never reached the history.
-        command: ["sh", "-c", "wl-paste --watch cliphist store"]
+        command: ["sh", "-c", "wl-paste --watch cliphist -max-items 30 store"]
 
         running: true
 
@@ -112,6 +112,6 @@ Item {
     }
 
     Component.onCompleted: {
-        refresh();
+        // Deferred: Clipboard.qml refreshes onDidOpen so startup stays lean.
     }
 }

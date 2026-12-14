@@ -55,11 +55,19 @@ PanelWindow {
 
     onOpenChanged: {
         if (root.open) {
+            unloadTimer.stop();
             root.didOpen();
         } else {
+            unloadTimer.restart();
             menuLayer.close();
             root.didClose();
         }
+    }
+
+    Timer {
+        id: unloadTimer
+        interval: 150
+        repeat: false
     }
 
     readonly property real barBottomY: Core.Theme.barMarginTop + Core.Theme.pillHeight + Core.Theme.borderWidth
@@ -178,6 +186,7 @@ PanelWindow {
                     anchors.right: parent.right
                     anchors.top: parent.top
 
+                    active: root.open || unloadTimer.running
                     sourceComponent: root.contentComponent
                 }
             }

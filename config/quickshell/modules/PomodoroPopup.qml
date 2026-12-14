@@ -565,7 +565,7 @@ FocusScope {
 
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.min(180, timersList.contentHeight)
-                        model: Services.PomodoroService.timers
+                        model: root.open ? Services.PomodoroService.timers : []
                         spacing: 6
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
