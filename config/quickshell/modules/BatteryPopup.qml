@@ -204,7 +204,7 @@ Components.PopupSurface {
                         }
 
                         NumberAnimation on x {
-                            running: popup.svc.charging
+                            running: popup.open && popup.svc.charging
                             loops: Animation.Infinite
 
                             from: -40

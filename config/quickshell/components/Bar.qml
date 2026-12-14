@@ -308,7 +308,7 @@ PanelWindow {
 
     readonly property bool pomodoroRunningPhase: Services.PomodoroService.showProgressBar
 
-    readonly property bool pomodoroDoneActive: Services.PomodoroService.phase === "done" && !root.expanded && !root.launcherOpen && !root.osd
+    readonly property bool pomodoroDoneActive: Services.PomodoroService.hasActiveAlert && !root.expanded && !root.launcherOpen && !root.osd
 
     property real doneMix: root.pomodoroDoneActive ? 1.0 : 0.0
 
@@ -652,10 +652,7 @@ PanelWindow {
                 Text {
                     id: doneLabelText
                     Layout.maximumWidth: 460
-                    text: {
-                        const msg = Services.PomodoroService.timerMessage.trim();
-                        return msg.length > 0 ? msg : "DONE";
-                    }
+                    text: Services.PomodoroService.currentAlertText.length > 0 ? Services.PomodoroService.currentAlertText : "DONE"
                     color: Core.Theme.accent
                     font.family: "Ndot 57"
                     font.pixelSize: text.length > 18 ? 16 : 22
@@ -700,7 +697,7 @@ PanelWindow {
             radius: surface.radius
             color: "white"
             visible: false
-            layer.enabled: true
+            layer.enabled: root.pomodoroRunningPhase && !root.launcherOpen
         }
 
         Item {
@@ -708,7 +705,7 @@ PanelWindow {
             visible: root.pomodoroRunningPhase && !root.launcherOpen
             z: 7
 
-            layer.enabled: true
+            layer.enabled: visible
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: pomodoroProgressMask
@@ -719,7 +716,7 @@ PanelWindow {
                 anchors.bottom: parent.bottom
                 height: 3
                 width: parent.width * Services.PomodoroService.progress
-                color: Services.PomodoroService.phase === "focus" ? Core.Theme.accent : Core.Theme.accentHover
+                color: Services.PomodoroService.pomodoroPhase === "focus" ? Core.Theme.accent : Core.Theme.accentHover
 
                 Behavior on width {
                     NumberAnimation {

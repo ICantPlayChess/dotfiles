@@ -3,7 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell.Io
 
-// Sunflower Timer & Pomodoro Service
+// Sunflower Multi-Timer & Pomodoro Service
 
 QtObject {
     id: root
@@ -11,27 +11,49 @@ QtObject {
     // "timer" | "pomodoro"
     property string mode: "timer"
 
+    // Draft inputs for new normal timers
     property int timerMinutes: 10
     property string timerMessage: ""
+
+    // Concurrent normal timers:
+    // [{ id, number, label, durationSeconds, remainingSeconds, running, completed }]
+    property int _nextTimerId: 1
+    property var timers: []
+
+    readonly property int runningTimerCount: {
+        let count = 0
+        const list = root.timers
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].running && !list[i].completed)
+                count += 1
+        }
+        return count
+    }
+
+    // Independent Pomodoro session state
     property int focusMinutes: 25
     property int restMinutes: 5
     property int totalCycles: 4
     property int currentCycle: 1
 
-    // "idle" | "timer" | "focus" | "rest" | "done"
-    property string phase: "idle"
-    property bool running: false
-    property int remainingSeconds: 10 * 60
-    property int totalSeconds: 10 * 60
+    // "idle" | "focus" | "rest" | "done"
+    property string pomodoroPhase: "idle"
+    property bool pomodoroRunning: false
+    property int pomodoroRemaining: 25 * 60
+    property int pomodoroTotal: 25 * 60
 
-    readonly property bool isActivePhase: root.phase === "timer" || root.phase === "focus" || root.phase === "rest"
+    readonly property bool pomodoroActive: root.pomodoroPhase === "focus" || root.pomodoroPhase === "rest"
+    readonly property bool showProgressBar: root.pomodoroActive
 
-    // Only Pomodoro focus/rest phases show the under-pill progress bar
-    readonly property bool showProgressBar: root.mode === "pomodoro" && (root.phase === "focus" || root.phase === "rest")
-
-    readonly property real progress: root.totalSeconds > 0
-        ? Math.max(0.0, Math.min(1.0, 1.0 - (root.remainingSeconds / root.totalSeconds)))
+    readonly property real progress: root.pomodoroTotal > 0
+        ? Math.max(0.0, Math.min(1.0, 1.0 - (root.pomodoroRemaining / root.pomodoroTotal)))
         : 0.0
+
+    // Completion alert queue: [{ kind: "timer" | "pomodoro", timerId: int, message: string }]
+    property var activeAlertQueue: []
+    readonly property var currentAlert: root.activeAlertQueue.length > 0 ? root.activeAlertQueue[0] : null
+    readonly property bool hasActiveAlert: root.currentAlert !== null
+    readonly property string currentAlertText: root.currentAlert ? root.currentAlert.message : ""
 
     property int flashTrigger: 0
     property bool flashing: false
@@ -57,20 +79,11 @@ QtObject {
     function setMode(newMode) {
         if (newMode !== "timer" && newMode !== "pomodoro")
             return
-
         root.mode = newMode
-        if (root.phase === "idle") {
-            root.totalSeconds = (root.mode === "timer" ? root.timerMinutes : root.focusMinutes) * 60
-            root.remainingSeconds = root.totalSeconds
-        }
     }
 
     function setTimerMinutes(minutes) {
         root.timerMinutes = root.clampTimer(minutes)
-        if (root.phase === "idle" && root.mode === "timer") {
-            root.totalSeconds = root.timerMinutes * 60
-            root.remainingSeconds = root.totalSeconds
-        }
     }
 
     function setTimerMessage(msg) {
@@ -79,9 +92,9 @@ QtObject {
 
     function setFocusMinutes(minutes) {
         root.focusMinutes = root.clampFocus(minutes)
-        if (root.phase === "idle" && root.mode === "pomodoro") {
-            root.totalSeconds = root.focusMinutes * 60
-            root.remainingSeconds = root.totalSeconds
+        if (root.pomodoroPhase === "idle") {
+            root.pomodoroTotal = root.focusMinutes * 60
+            root.pomodoroRemaining = root.pomodoroTotal
         }
     }
 
@@ -121,97 +134,189 @@ QtObject {
         bellProcess.running = true
     }
 
+    function enqueueAlert(kind, timerId, message) {
+        const nextQueue = root.activeAlertQueue.slice()
+        nextQueue.push({
+            "kind": kind,
+            "timerId": timerId,
+            "message": message
+        })
+        root.activeAlertQueue = nextQueue
+        root.triggerFlash()
+        root.playBell()
+    }
+
+    // Multi-timer actions
+
+    function addTimer(minutes, label) {
+        const mins = root.clampTimer(minutes !== undefined ? minutes : root.timerMinutes)
+        const secs = mins * 60
+        const id = root._nextTimerId
+        root._nextTimerId += 1
+
+        const cleanLabel = (label !== undefined && label !== null) ? String(label).trim() : ""
+        const next = root.timers.slice()
+        next.push({
+            "id": id,
+            "number": id,
+            "label": cleanLabel,
+            "durationSeconds": secs,
+            "remainingSeconds": secs,
+            "running": true,
+            "completed": false
+        })
+        root.timers = next
+        root.timerMessage = ""
+    }
+
+    function toggleTimerPause(id) {
+        const list = root.timers
+        const next = []
+        let changed = false
+
+        for (let i = 0; i < list.length; i++) {
+            const t = list[i]
+            if (t.id === id && !t.completed) {
+                next.push({
+                    "id": t.id,
+                    "number": t.number,
+                    "label": t.label,
+                    "durationSeconds": t.durationSeconds,
+                    "remainingSeconds": t.remainingSeconds,
+                    "running": !t.running,
+                    "completed": t.completed
+                })
+                changed = true
+            } else {
+                next.push(t)
+            }
+        }
+
+        if (changed)
+            root.timers = next
+    }
+
+    function removeTimer(id) {
+        const list = root.timers
+        const next = []
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id !== id)
+                next.push(list[i])
+        }
+        root.timers = next
+
+        // Also clear any queued alert belonging to the removed timer
+        const q = root.activeAlertQueue
+        const nextQ = []
+        for (let i = 0; i < q.length; i++) {
+            if (!(q[i].kind === "timer" && q[i].timerId === id))
+                nextQ.push(q[i])
+        }
+        if (nextQ.length !== q.length)
+            root.activeAlertQueue = nextQ
+    }
+
+    function clearCompletedTimers() {
+        const list = root.timers
+        const next = []
+        for (let i = 0; i < list.length; i++) {
+            if (!list[i].completed)
+                next.push(list[i])
+        }
+        root.timers = next
+    }
+
+    // Pomodoro actions
+
     function start() {
-        root.flashing = false
         if (root.mode === "timer") {
-            root.phase = "timer"
-            root.totalSeconds = root.timerMinutes * 60
-            root.remainingSeconds = root.totalSeconds
-            root.running = true
+            root.addTimer(root.timerMinutes, root.timerMessage)
             return
         }
 
+        root.startPomodoro()
+    }
+
+    function startPomodoro() {
+        root.flashing = false
         root.currentCycle = 1
-        root.phase = "focus"
-        root.totalSeconds = root.focusMinutes * 60
-        root.remainingSeconds = root.totalSeconds
-        root.running = true
+        root.pomodoroPhase = "focus"
+        root.pomodoroTotal = root.focusMinutes * 60
+        root.pomodoroRemaining = root.pomodoroTotal
+        root.pomodoroRunning = true
     }
 
     function pause() {
-        if (root.isActivePhase)
-            root.running = false
+        if (root.pomodoroActive)
+            root.pomodoroRunning = false
     }
 
     function resume() {
-        if (root.isActivePhase && root.remainingSeconds > 0)
-            root.running = true
+        if (root.pomodoroActive && root.pomodoroRemaining > 0)
+            root.pomodoroRunning = true
     }
 
     function togglePause() {
-        if (root.running) {
+        if (root.pomodoroRunning) {
             root.pause()
-        } else if (root.isActivePhase) {
+        } else if (root.pomodoroActive) {
             root.resume()
         } else {
-            root.start()
+            root.startPomodoro()
         }
     }
 
     function reset() {
-        root.running = false
-        root.flashing = false
-        flashTimer.stop()
+        root.pomodoroRunning = false
         root.currentCycle = 1
-        root.phase = "idle"
-        root.totalSeconds = (root.mode === "timer" ? root.timerMinutes : root.focusMinutes) * 60
-        root.remainingSeconds = root.totalSeconds
+        root.pomodoroPhase = "idle"
+        root.pomodoroTotal = root.focusMinutes * 60
+        root.pomodoroRemaining = root.pomodoroTotal
     }
 
-    function advancePhase() {
-        if (root.phase === "timer") {
-            root.phase = "done"
-            root.running = false
-            root.remainingSeconds = 0
-            root.triggerFlash()
-            root.playBell()
-            root.phaseTransitioned("done")
-        } else if (root.phase === "focus") {
-            root.phase = "rest"
-            root.totalSeconds = root.restMinutes * 60
-            root.remainingSeconds = root.totalSeconds
-            root.running = true
+    function advancePomodoroPhase() {
+        if (root.pomodoroPhase === "focus") {
+            root.pomodoroPhase = "rest"
+            root.pomodoroTotal = root.restMinutes * 60
+            root.pomodoroRemaining = root.pomodoroTotal
+            root.pomodoroRunning = true
             root.triggerFlash()
             root.phaseTransitioned("rest")
-        } else if (root.phase === "rest") {
+        } else if (root.pomodoroPhase === "rest") {
             if (root.currentCycle < root.totalCycles) {
                 root.currentCycle += 1
-                root.phase = "focus"
-                root.totalSeconds = root.focusMinutes * 60
-                root.remainingSeconds = root.totalSeconds
-                root.running = true
+                root.pomodoroPhase = "focus"
+                root.pomodoroTotal = root.focusMinutes * 60
+                root.pomodoroRemaining = root.pomodoroTotal
+                root.pomodoroRunning = true
                 root.triggerFlash()
                 root.phaseTransitioned("focus")
             } else {
-                root.phase = "done"
-                root.running = false
-                root.remainingSeconds = 0
-                root.triggerFlash()
-                root.playBell()
+                root.pomodoroPhase = "done"
+                root.pomodoroRunning = false
+                root.pomodoroRemaining = 0
+                root.enqueueAlert("pomodoro", -1, "DONE")
                 root.phaseTransitioned("done")
             }
         }
     }
 
     function skipPhase() {
-        if (root.mode === "pomodoro")
-            root.advancePhase()
+        root.advancePomodoroPhase()
     }
 
     function dismissDone() {
-        if (root.phase === "done") {
-            root.timerMessage = ""
+        if (root.activeAlertQueue.length === 0)
+            return
+
+        const dismissed = root.activeAlertQueue[0]
+        const nextQueue = root.activeAlertQueue.slice(1)
+        root.activeAlertQueue = nextQueue
+
+        if (dismissed.kind === "pomodoro") {
             root.reset()
+        } else if (dismissed.kind === "timer") {
+            root.removeTimer(dismissed.timerId)
         }
     }
 
@@ -222,16 +327,62 @@ QtObject {
     property Timer tickTimer: Timer {
         interval: 1000
         repeat: true
-        running: root.running && root.isActivePhase
+        running: (root.pomodoroRunning && root.pomodoroActive) || root.runningTimerCount > 0
 
         onTriggered: {
-            if (root.remainingSeconds > 1) {
-                root.remainingSeconds -= 1
-                return
+            // 1. Tick Pomodoro if active & running
+            if (root.pomodoroRunning && root.pomodoroActive) {
+                if (root.pomodoroRemaining > 1) {
+                    root.pomodoroRemaining -= 1
+                } else {
+                    root.pomodoroRemaining = 0
+                    root.advancePomodoroPhase()
+                }
             }
 
-            root.remainingSeconds = 0
-            root.advancePhase()
+            // 2. Tick all running normal timers independently
+            const list = root.timers
+            if (list.length === 0)
+                return
+
+            let changed = false
+            const next = []
+
+            for (let i = 0; i < list.length; i++) {
+                const t = list[i]
+                if (!t.running || t.completed) {
+                    next.push(t)
+                    continue
+                }
+
+                changed = true
+                if (t.remainingSeconds > 1) {
+                    next.push({
+                        "id": t.id,
+                        "number": t.number,
+                        "label": t.label,
+                        "durationSeconds": t.durationSeconds,
+                        "remainingSeconds": t.remainingSeconds - 1,
+                        "running": true,
+                        "completed": false
+                    })
+                } else {
+                    next.push({
+                        "id": t.id,
+                        "number": t.number,
+                        "label": t.label,
+                        "durationSeconds": t.durationSeconds,
+                        "remainingSeconds": 0,
+                        "running": false,
+                        "completed": true
+                    })
+                    const msg = t.label.length > 0 ? t.label : "DONE"
+                    root.enqueueAlert("timer", t.id, msg)
+                }
+            }
+
+            if (changed)
+                root.timers = next
         }
     }
 

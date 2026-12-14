@@ -36,12 +36,12 @@ Singleton {
     // AC connected (either explicitly charging, full, or UPower says we are not running on battery).
     readonly property bool onAc: root.charging || root.full || (typeof UPower !== "undefined" && UPower.onBattery === false)
 
-    readonly property int secondsToEmpty: root.device && root.device.timeToEmpty ? root.device.timeToEmpty : 0
+    readonly property int secondsToEmpty: (root.device && root.device.timeToEmpty > 0 && isFinite(root.device.timeToEmpty)) ? Math.round(root.device.timeToEmpty) : 0
 
-    readonly property int secondsToFull: root.device && root.device.timeToFull ? root.device.timeToFull : 0
+    readonly property int secondsToFull: (root.device && root.device.timeToFull > 0 && isFinite(root.device.timeToFull)) ? Math.round(root.device.timeToFull) : 0
 
     // Watts. Negative means draining in some builds — take abs.
-    readonly property real changeRate: root.device && root.device.changeRate ? Math.abs(root.device.changeRate) : 0
+    readonly property real changeRate: (root.device && root.device.changeRate && isFinite(root.device.changeRate)) ? Math.abs(root.device.changeRate) : 0
 
     readonly property real health: (root.device && root.device.healthSupported && root.device.healthPercentage) ? root.normalise(root.device.healthPercentage) : -1
 
@@ -60,7 +60,14 @@ Singleton {
 
     readonly property var allDevices: (typeof UPower !== "undefined" && UPower.devices) ? UPower.devices.values : []
 
-    onAllDevicesChanged: root.rebuildPeripherals()
+    onAllDevicesChanged: rebuildDebounce.restart()
+
+    Timer {
+        id: rebuildDebounce
+        interval: 500
+        repeat: false
+        onTriggered: root.rebuildPeripherals()
+    }
 
     // Power profiles
 
@@ -208,10 +215,11 @@ Singleton {
 
         const v = Number(value);
 
-        if (isNaN(v))
+        if (!isFinite(v) || isNaN(v))
             return 0;
 
-        return v <= 1.0 ? v * 100 : v;
+        const pct = v <= 1.0 ? v * 100 : v;
+        return Math.max(0, Math.min(100, pct));
     }
 
     function formatTime(seconds) {
@@ -387,7 +395,8 @@ Singleton {
     }
 
     function launch(command) {
-        launcher.running = false;
+        if (launcher.running)
+            return;
         launcher.command = command;
         launcher.running = true;
     }

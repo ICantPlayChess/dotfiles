@@ -216,7 +216,7 @@ Components.PopupSurface {
                     text: popup.monthLabel
 
                     font.family: "Departure Mono"
-                    font.pixelSize: Core.Theme.fontSizeMedium
+                    font.pixelSize: Core.Theme.fontSizeLarge
                     font.weight: Font.DemiBold
 
                     color: Core.Theme.foreground

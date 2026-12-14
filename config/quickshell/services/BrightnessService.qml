@@ -167,7 +167,7 @@ Singleton {
     }
 
     property Timer poll: Timer {
-        interval: root.interacting ? 100 : 400
+        interval: root.interacting ? 100 : 3000
 
         running: root.device !== ""
         repeat: true

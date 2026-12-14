@@ -103,7 +103,7 @@ Item {
         }
 
         SequentialAnimation on scale {
-            running: Services.BluetoothService.discovering
+            running: Services.BluetoothService.discovering && root.visible
             loops: Animation.Infinite
 
             NumberAnimation {

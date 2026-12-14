@@ -170,7 +170,7 @@ Item {
         }
 
         SequentialAnimation on scale {
-            running: Services.NetworkService.busy || Services.NetworkService.scanning
+            running: (Services.NetworkService.busy || Services.NetworkService.scanning) && root.visible
 
             loops: Animation.Infinite
 

@@ -5,7 +5,7 @@ import Quickshell.Io
 import "../core" as Core
 import "../services" as Services
 
-// Timer & Pomodoro Setup / Control Popup inside the Dynamic Island
+// Multi-Timer & Pomodoro Setup / Control Popup inside the Dynamic Island
 
 FocusScope {
     id: root
@@ -13,11 +13,11 @@ FocusScope {
     property string launcherId: "pomodoro"
     readonly property bool open: Core.PopupManager.isOpen(root.launcherId)
 
-    readonly property bool activeMode: Services.PomodoroService.isActivePhase
     readonly property bool isTimerMode: Services.PomodoroService.mode === "timer"
+    readonly property bool pomodoroActive: Services.PomodoroService.pomodoroActive
 
     readonly property int cardPadding: 20
-    readonly property int cardWidth: root.activeMode ? 420 : (root.isTimerMode ? 440 : 500)
+    readonly property int cardWidth: root.isTimerMode ? 460 : (root.pomodoroActive ? 420 : 500)
     readonly property int viewHeight: Math.min(Core.Theme.launcherMaxHeight, Math.ceil(mainColumn.implicitHeight) + root.cardPadding * 2)
 
     // 0 = Focus duration, 1 = Rest duration, 2 = Cycles (Pomodoro mode)
@@ -50,7 +50,7 @@ FocusScope {
     }
 
     function toggle() {
-        if (Services.PomodoroService.phase === "done") {
+        if (Services.PomodoroService.hasActiveAlert) {
             Services.PomodoroService.dismissDone();
             return;
         }
@@ -58,7 +58,7 @@ FocusScope {
     }
 
     function show() {
-        if (Services.PomodoroService.phase === "done")
+        if (Services.PomodoroService.hasActiveAlert)
             Services.PomodoroService.dismissDone();
         Core.PopupManager.open(root.launcherId, 0, 0);
     }
@@ -83,7 +83,7 @@ FocusScope {
 
     onOpenChanged: {
         if (root.open) {
-            if (Services.PomodoroService.phase === "done")
+            if (Services.PomodoroService.hasActiveAlert)
                 Services.PomodoroService.dismissDone();
             Qt.callLater(function () {
                 root.forceActiveFocus();
@@ -124,45 +124,59 @@ FocusScope {
         if (messageInput.activeFocus)
             return;
 
-        if (!root.activeMode) {
-            const step = (event.modifiers & Qt.ShiftModifier) ? 5 : 1;
+        if (event.key === Qt.Key_1) {
+            Services.PomodoroService.setMode("timer");
+            event.accepted = true;
+            return;
+        }
 
-            if (event.key === Qt.Key_1) {
-                Services.PomodoroService.setMode("timer");
-                event.accepted = true;
-                return;
-            }
+        if (event.key === Qt.Key_2) {
+            Services.PomodoroService.setMode("pomodoro");
+            event.accepted = true;
+            return;
+        }
 
-            if (event.key === Qt.Key_2) {
-                Services.PomodoroService.setMode("pomodoro");
-                event.accepted = true;
-                return;
-            }
+        const step = (event.modifiers & Qt.ShiftModifier) ? 5 : 1;
 
+        if (root.isTimerMode) {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                Services.PomodoroService.start();
-                root.dismiss();
+                Services.PomodoroService.addTimer(Services.PomodoroService.timerMinutes, Services.PomodoroService.timerMessage);
                 event.accepted = true;
                 return;
             }
 
             if (event.key === Qt.Key_Tab) {
-                if (root.isTimerMode) {
-                    Services.PomodoroService.setMode("pomodoro");
-                } else {
-                    root.selectedField = (root.selectedField + 1) % 3;
-                }
+                Services.PomodoroService.setMode("pomodoro");
                 event.accepted = true;
                 return;
             }
 
-            if (event.key === Qt.Key_Right && !root.isTimerMode) {
+            if (event.key === Qt.Key_Up || event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
+                root.adjustSelectedField(step);
+                event.accepted = true;
+                return;
+            }
+
+            if (event.key === Qt.Key_Down || event.key === Qt.Key_Minus) {
+                root.adjustSelectedField(-step);
+                event.accepted = true;
+                return;
+            }
+        } else if (!root.pomodoroActive) {
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                Services.PomodoroService.startPomodoro();
+                root.dismiss();
+                event.accepted = true;
+                return;
+            }
+
+            if (event.key === Qt.Key_Tab || event.key === Qt.Key_Right) {
                 root.selectedField = (root.selectedField + 1) % 3;
                 event.accepted = true;
                 return;
             }
 
-            if ((event.key === Qt.Key_Left || event.key === Qt.Key_Backtab) && !root.isTimerMode) {
+            if (event.key === Qt.Key_Left || event.key === Qt.Key_Backtab) {
                 root.selectedField = (root.selectedField + 2) % 3;
                 event.accepted = true;
                 return;
@@ -186,7 +200,7 @@ FocusScope {
                 return;
             }
 
-            if (event.key === Qt.Key_S && Services.PomodoroService.mode === "pomodoro") {
+            if (event.key === Qt.Key_S) {
                 Services.PomodoroService.skipPhase();
                 event.accepted = true;
                 return;
@@ -243,18 +257,18 @@ FocusScope {
             anchors.margins: root.cardPadding
             spacing: 14
 
-            // Centered Header & Mode Switcher
+            // Header & Mode Switcher (always available)
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
 
                 Text {
-                    text: root.activeMode
-                        ? (Services.PomodoroService.phase === "timer"
-                            ? "TIMER"
-                            : (Services.PomodoroService.phase === "focus" ? "FOCUS" : "REST"))
-                        : (root.isTimerMode ? "TIMER" : "POMODORO")
-                    color: root.activeMode && Services.PomodoroService.phase === "rest"
+                    text: root.isTimerMode
+                        ? "TIMERS"
+                        : (root.pomodoroActive
+                            ? (Services.PomodoroService.pomodoroPhase === "focus" ? "FOCUS" : "REST")
+                            : "POMODORO")
+                    color: !root.isTimerMode && root.pomodoroActive && Services.PomodoroService.pomodoroPhase === "rest"
                         ? Core.Theme.accentHover
                         : Core.Theme.text
                     font.family: "Ndot 57"
@@ -262,13 +276,52 @@ FocusScope {
                     font.letterSpacing: 1.5
                 }
 
+                Rectangle {
+                    visible: !root.isTimerMode && root.pomodoroActive
+                    implicitWidth: cycleBadge.implicitWidth + 14
+                    implicitHeight: 22
+                    radius: 11
+                    color: Qt.alpha(Core.Theme.accent, 0.16)
+                    border.width: 1
+                    border.color: Qt.alpha(Core.Theme.accent, 0.40)
+
+                    Text {
+                        id: cycleBadge
+                        anchors.centerIn: parent
+                        text: "Cycle " + Services.PomodoroService.currentCycle + " / " + Services.PomodoroService.totalCycles
+                        color: Core.Theme.accent
+                        font.family: Core.Theme.fontMono
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                    }
+                }
+
+                Rectangle {
+                    visible: !root.isTimerMode && root.pomodoroActive && !Services.PomodoroService.pomodoroRunning
+                    implicitWidth: pausedLabel.implicitWidth + 14
+                    implicitHeight: 22
+                    radius: 11
+                    color: Qt.alpha(Core.Theme.warning, 0.16)
+                    border.width: 1
+                    border.color: Qt.alpha(Core.Theme.warning, 0.45)
+
+                    Text {
+                        id: pausedLabel
+                        anchors.centerIn: parent
+                        text: "PAUSED"
+                        color: Core.Theme.warning
+                        font.family: Core.Theme.fontMono
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                    }
+                }
+
                 Item {
                     Layout.fillWidth: true
                 }
 
-                // Segmented Timer / Pomodoro switcher with sliding accent pill (idle only)
+                // Segmented Timer / Pomodoro switcher with sliding accent pill
                 Rectangle {
-                    visible: !root.activeMode
                     implicitWidth: switcherRow.implicitWidth + 6
                     implicitHeight: 30
                     radius: 15
@@ -276,7 +329,6 @@ FocusScope {
                     border.width: 1
                     border.color: Core.Theme.border
 
-                    // Sliding active pill indicator
                     Rectangle {
                         id: tabIndicator
                         y: 3
@@ -308,7 +360,9 @@ FocusScope {
 
                         ModeTab {
                             id: timerTab
-                            label: "Timer"
+                            label: Services.PomodoroService.runningTimerCount > 0
+                                ? ("Timer (" + Services.PomodoroService.runningTimerCount + ")")
+                                : "Timer"
                             active: root.isTimerMode
                             onClicked: {
                                 Services.PomodoroService.setMode("timer");
@@ -318,54 +372,13 @@ FocusScope {
 
                         ModeTab {
                             id: pomodoroTab
-                            label: "Pomodoro"
+                            label: root.pomodoroActive ? "Pomodoro ●" : "Pomodoro"
                             active: !root.isTimerMode
                             onClicked: {
                                 Services.PomodoroService.setMode("pomodoro");
                                 root.forceActiveFocus();
                             }
                         }
-                    }
-                }
-
-                // Active mode badges
-                Rectangle {
-                    visible: root.activeMode && Services.PomodoroService.mode === "pomodoro"
-                    implicitWidth: cycleBadge.implicitWidth + 14
-                    implicitHeight: 22
-                    radius: 11
-                    color: Qt.alpha(Core.Theme.accent, 0.16)
-                    border.width: 1
-                    border.color: Qt.alpha(Core.Theme.accent, 0.40)
-
-                    Text {
-                        id: cycleBadge
-                        anchors.centerIn: parent
-                        text: "Cycle " + Services.PomodoroService.currentCycle + " / " + Services.PomodoroService.totalCycles
-                        color: Core.Theme.accent
-                        font.family: Core.Theme.fontMono
-                        font.pixelSize: 10
-                        font.weight: Font.Bold
-                    }
-                }
-
-                Rectangle {
-                    visible: root.activeMode && !Services.PomodoroService.running
-                    implicitWidth: pausedLabel.implicitWidth + 14
-                    implicitHeight: 22
-                    radius: 11
-                    color: Qt.alpha(Core.Theme.warning, 0.16)
-                    border.width: 1
-                    border.color: Qt.alpha(Core.Theme.warning, 0.45)
-
-                    Text {
-                        id: pausedLabel
-                        anchors.centerIn: parent
-                        text: "PAUSED"
-                        color: Core.Theme.warning
-                        font.family: Core.Theme.fontMono
-                        font.pixelSize: 10
-                        font.weight: Font.Bold
                     }
                 }
             }
@@ -376,11 +389,11 @@ FocusScope {
                 color: Core.Theme.separator
             }
 
-            // TIMER SETUP VIEW
+            // TIMER TAB (always shows New Timer creator + Active Timers list below)
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 12
-                visible: !root.activeMode && root.isTimerMode
+                visible: root.isTimerMode
                 opacity: visible ? 1.0 : 0.0
 
                 Behavior on opacity {
@@ -392,13 +405,13 @@ FocusScope {
 
                 DurationCard {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 104
-                    title: "DURATION"
+                    Layout.preferredHeight: 96
+                    title: "NEW TIMER"
                     subtitle: "1–180 min"
                     valueText: Services.PomodoroService.timerMinutes + "m"
                     selected: !messageInput.activeFocus
                     accentColor: Core.Theme.accent
-                    valuePixelSize: 34
+                    valuePixelSize: 32
                     onSelectedClicked: root.forceActiveFocus()
                     onDeltaRequested: function (delta) {
                         root.forceActiveFocus();
@@ -446,8 +459,8 @@ FocusScope {
                         onTextEdited: Services.PomodoroService.setTimerMessage(text)
 
                         onAccepted: {
-                            Services.PomodoroService.start();
-                            root.dismiss();
+                            Services.PomodoroService.addTimer(Services.PomodoroService.timerMinutes, Services.PomodoroService.timerMessage);
+                            root.forceActiveFocus();
                         }
 
                         Keys.onEscapePressed: function (event) {
@@ -505,19 +518,131 @@ FocusScope {
 
                 StartButton {
                     Layout.fillWidth: true
-                    label: "Start Timer"
+                    label: "Add & Start Timer"
                     onClicked: {
-                        Services.PomodoroService.start();
-                        root.dismiss();
+                        Services.PomodoroService.addTimer(Services.PomodoroService.timerMinutes, Services.PomodoroService.timerMessage);
+                        root.forceActiveFocus();
+                    }
+                }
+
+                // Active Timers list (visible whenever timers.length > 0)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    visible: Services.PomodoroService.timers.length > 0
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: Core.Theme.separator
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+
+                        Text {
+                            text: "ACTIVE TIMERS"
+                            color: Core.Theme.textSecondary
+                            font.family: "Ndot 57"
+                            font.pixelSize: 12
+                            font.letterSpacing: 1
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                        }
+
+                        Text {
+                            text: Services.PomodoroService.timers.length + " total"
+                            color: Core.Theme.textMuted
+                            font.family: Core.Theme.fontMono
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    ListView {
+                        id: timersList
+
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.min(180, timersList.contentHeight)
+                        model: Services.PomodoroService.timers
+                        spacing: 6
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        Behavior on Layout.preferredHeight {
+                            NumberAnimation {
+                                duration: 220
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        delegate: Rectangle {
+                            id: timerRow
+
+                            required property var modelData
+
+                            width: timersList.width
+                            height: 44
+                            radius: Core.Theme.radiusSmall
+                            color: Core.Theme.surface
+                            border.width: 1
+                            border.color: timerRow.modelData.completed
+                                ? Core.Theme.accent
+                                : Core.Theme.border
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 8
+                                spacing: 8
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: timerRow.modelData.label.length > 0
+                                        ? timerRow.modelData.label
+                                        : ("Timer #" + timerRow.modelData.number)
+                                    color: Core.Theme.text
+                                    font.family: Core.Theme.fontFamily
+                                    font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                }
+
+                                Text {
+                                    text: timerRow.modelData.completed
+                                        ? "DONE"
+                                        : Services.PomodoroService.formattedTime(timerRow.modelData.remainingSeconds)
+                                    color: timerRow.modelData.completed
+                                        ? Core.Theme.accent
+                                        : (timerRow.modelData.running ? Core.Theme.text : Core.Theme.warning)
+                                    font.family: "Ndot 57"
+                                    font.pixelSize: 16
+                                    font.letterSpacing: 1
+                                }
+
+                                SmallIconButton {
+                                    visible: !timerRow.modelData.completed
+                                    symbol: timerRow.modelData.running ? "⏸" : "▶"
+                                    onClicked: Services.PomodoroService.toggleTimerPause(timerRow.modelData.id)
+                                }
+
+                                SmallIconButton {
+                                    symbol: "×"
+                                    danger: true
+                                    onClicked: Services.PomodoroService.removeTimer(timerRow.modelData.id)
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            // POMODORO SETUP VIEW
+            // POMODORO SETUP VIEW (when idle)
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 12
-                visible: !root.activeMode && !root.isTimerMode
+                visible: !root.isTimerMode && !root.pomodoroActive
                 opacity: visible ? 1.0 : 0.0
 
                 Behavior on opacity {
@@ -589,7 +714,6 @@ FocusScope {
                     }
                 }
 
-                // Centered presets
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
                     spacing: 8
@@ -617,17 +741,17 @@ FocusScope {
                     Layout.fillWidth: true
                     label: "Start Focus"
                     onClicked: {
-                        Services.PomodoroService.start();
+                        Services.PomodoroService.startPomodoro();
                         root.dismiss();
                     }
                 }
             }
 
-            // ACTIVE / PAUSED VIEW
+            // POMODORO ACTIVE / PAUSED VIEW
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 12
-                visible: root.activeMode
+                visible: !root.isTimerMode && root.pomodoroActive
                 opacity: visible ? 1.0 : 0.0
 
                 Behavior on opacity {
@@ -643,8 +767,8 @@ FocusScope {
 
                     Text {
                         anchors.centerIn: parent
-                        text: Services.PomodoroService.formattedTime(Services.PomodoroService.remainingSeconds)
-                        color: Services.PomodoroService.phase === "rest" ? Core.Theme.accentHover : Core.Theme.text
+                        text: Services.PomodoroService.formattedTime(Services.PomodoroService.pomodoroRemaining)
+                        color: Services.PomodoroService.pomodoroPhase === "rest" ? Core.Theme.accentHover : Core.Theme.text
                         font.family: "Ndot 57"
                         font.pixelSize: 52
                         font.letterSpacing: 3
@@ -661,7 +785,7 @@ FocusScope {
                         height: parent.height
                         radius: 2
                         width: parent.width * Services.PomodoroService.progress
-                        color: Services.PomodoroService.phase === "rest" ? Core.Theme.accentHover : Core.Theme.accent
+                        color: Services.PomodoroService.pomodoroPhase === "rest" ? Core.Theme.accentHover : Core.Theme.accent
 
                         Behavior on width {
                             NumberAnimation {
@@ -678,14 +802,13 @@ FocusScope {
 
                     ActionPill {
                         Layout.fillWidth: true
-                        label: Services.PomodoroService.running ? "Pause" : "Resume"
+                        label: Services.PomodoroService.pomodoroRunning ? "Pause" : "Resume"
                         primary: true
                         onClicked: Services.PomodoroService.togglePause()
                     }
 
                     ActionPill {
-                        visible: Services.PomodoroService.mode === "pomodoro"
-                        label: Services.PomodoroService.phase === "focus"
+                        label: Services.PomodoroService.pomodoroPhase === "focus"
                             ? "Skip to Rest"
                             : (Services.PomodoroService.currentCycle < Services.PomodoroService.totalCycles ? "Next Cycle" : "Finish")
                         onClicked: Services.PomodoroService.skipPhase()
@@ -780,6 +903,56 @@ FocusScope {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: startBtn.clicked()
+        }
+    }
+
+    component SmallIconButton: Rectangle {
+        id: smallBtn
+
+        property string symbol: "×"
+        property bool danger: false
+        signal clicked
+
+        implicitWidth: 26
+        implicitHeight: 26
+        radius: 7
+        color: smallBtnMouse.containsMouse
+            ? (smallBtn.danger ? Qt.alpha(Core.Theme.error, 0.20) : Core.Theme.surfaceHover)
+            : Core.Theme.surfaceActive
+        border.width: 1
+        border.color: smallBtnMouse.containsMouse && smallBtn.danger
+            ? Qt.alpha(Core.Theme.error, 0.50)
+            : Core.Theme.border
+        scale: smallBtnMouse.pressed ? 0.92 : (smallBtnMouse.containsMouse ? 1.05 : 1.0)
+
+        Behavior on color {
+            ColorAnimation {
+                duration: 120
+            }
+        }
+
+        Behavior on scale {
+            NumberAnimation {
+                duration: 120
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Text {
+            anchors.centerIn: parent
+            text: smallBtn.symbol
+            color: smallBtnMouse.containsMouse && smallBtn.danger ? Core.Theme.error : Core.Theme.text
+            font.family: Core.Theme.fontMono
+            font.pixelSize: 12
+            font.weight: Font.Bold
+        }
+
+        MouseArea {
+            id: smallBtnMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: smallBtn.clicked()
         }
     }
 

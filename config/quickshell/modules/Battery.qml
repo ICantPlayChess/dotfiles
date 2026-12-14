@@ -57,7 +57,7 @@ Item {
         }
 
         SequentialAnimation on scale {
-            running: root.svc.critical
+            running: root.svc.critical && root.visible
             loops: Animation.Infinite
 
             NumberAnimation {
