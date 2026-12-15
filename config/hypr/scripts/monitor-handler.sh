@@ -32,15 +32,9 @@ migrate_to_internal() {
     ensure_internal
 
     local batch=""
-    batch+="keyword workspace name:gaming,monitor:${INTERNAL_MONITOR},default:true;"
-    batch+="keyword workspace 1,monitor:${INTERNAL_MONITOR},default:true,persistent:true;"
-    for i in {2..10}; do
-        batch+="keyword workspace ${i},monitor:${INTERNAL_MONITOR},persistent:true;"
-    done
-
     local active_ws
     active_ws="$(hyprctl workspaces -j 2>/dev/null | jq -r --arg internal "$INTERNAL_MONITOR" '
-        .[] | select(.monitor != $internal) | .name
+        .[] | select(.monitor != $internal and (.name | startswith("special:") | not)) | .name
     ' 2>/dev/null || true)"
 
     while IFS= read -r ws; do
