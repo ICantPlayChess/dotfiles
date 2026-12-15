@@ -19,34 +19,46 @@ Scope {
             return null;
 
         for (let i = 0; i < screens.length; i++) {
-            if (screens[i].name === "HDMI-A-1")
+            if (screens[i] && screens[i].name === "HDMI-A-1")
                 return screens[i];
         }
 
         for (let i = 0; i < screens.length; i++) {
-            if (screens[i].name !== "eDP-1")
+            if (screens[i] && screens[i].name !== "eDP-1")
                 return screens[i];
         }
 
         for (let i = 0; i < screens.length; i++) {
-            if (screens[i].name === "eDP-1")
+            if (screens[i] && screens[i].name === "eDP-1")
                 return screens[i];
         }
 
-        return screens[0];
+        return screens[0] ?? null;
     }
 
-    readonly property bool hasTargetScreen: root.targetScreen !== null
+    onTargetScreenChanged: {
+        Core.PopupManager.close();
+    }
 
-    Bar { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
-    NetworkPopup { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
-    BluetoothPopup { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
-    BatteryPopup { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
-    AudioPopup { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
-    CalendarPopup { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
-    NotificationPopup { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
-    PerfPopup { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
-    Notifications { screen: root.targetScreen; screenAvailable: root.hasTargetScreen }
+    Variants {
+        id: screenUi
+        model: root.targetScreen ? [root.targetScreen] : []
+
+        Scope {
+            required property var modelData
+
+            Bar { screen: modelData; screenAvailable: true }
+            NetworkPopup { screen: modelData; screenAvailable: true }
+            BluetoothPopup { screen: modelData; screenAvailable: true }
+            BatteryPopup { screen: modelData; screenAvailable: true }
+            AudioPopup { screen: modelData; screenAvailable: true }
+            CalendarPopup { screen: modelData; screenAvailable: true }
+            NotificationPopup { screen: modelData; screenAvailable: true }
+            PerfPopup { screen: modelData; screenAvailable: true }
+            Notifications { screen: modelData; screenAvailable: true }
+        }
+    }
+
     Lock {}
 
     IpcHandler {

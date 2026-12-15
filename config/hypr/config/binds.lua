@@ -149,3 +149,7 @@ hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("qs ipc call theme toggle"))
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("qs ipc call wallpaper toggle"))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("qs ipc call clipboard toggle"))
 hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("qs ipc call pomodoro toggle"))
+
+-- External monitor toggle (fallback for displays keeping HDMI/DP link alive when powered off)
+hl.bind(mainMod .. " + SHIFT + M", hl.dsp.exec_cmd("sh -c '$HOME/.config/hypr/scripts/monitor-handler.sh toggle'"))
+hl.bind("XF86Display",             hl.dsp.exec_cmd("sh -c '$HOME/.config/hypr/scripts/monitor-handler.sh toggle'"))
