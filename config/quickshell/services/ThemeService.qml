@@ -15,6 +15,7 @@ QtObject {
     readonly property string switcherPath: root.home + "/.local/bin/sunflower-theme"
     readonly property string syncScriptPath: root.home + "/.config/quickshell/scripts/sync-terminal-theme.py"
     readonly property string autoScriptPath: root.home + "/.config/quickshell/scripts/generate-auto-theme.py"
+    readonly property string reloadGtkScriptPath: root.home + "/.local/bin/reload-gtk-theme"
 
     // Sources
 
@@ -200,10 +201,13 @@ QtObject {
         target: WallpaperService
 
         function onCurrentChanged() {
-            if (root.activeId !== "auto")
-                return;
             if (!WallpaperService.current || WallpaperService.current.length === 0)
                 return;
+
+            if (root.activeId !== "auto") {
+                Quickshell.execDetached([root.reloadGtkScriptPath]);
+                return;
+            }
 
             Quickshell.execDetached([
                 "sh",
