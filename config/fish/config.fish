@@ -6,10 +6,11 @@ if test -d "$HOME/.local/bin"
     fish_add_path -g "$HOME/.local/bin"
 end
 
-# Silence default fish greeting
-set -g fish_greeting
+# Run fastfetch once as the fish greeting (overrides CachyOS default)
+function fish_greeting
+    command -q fastfetch; and fastfetch
+end
 
 if status is-interactive
-    command -q fastfetch; and fastfetch
     command -q starship; and starship init fish | source
 end
