@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Live-reload GTK3 and GTK4/Libadwaita themes without restarting running apps.
+
+SUNFLOWER_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sunflower"
+GTK3_SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/settings.ini"
+GTK4_SETTINGS="${XDG_CONFIG_HOME:-$HOME/.config}/gtk-4.0/settings.ini"
+
+detect_polarity() {
+    case "${1:-}" in
+        light|adw-gtk3)
+            printf 'light\n'
+            return
+            ;;
+        dark|adw-gtk3-dark)
+            printf 'dark\n'
+            return
+            ;;
+    esac
+
+    local theme_id=""
+    for state_file in "$SUNFLOWER_DIR/active-theme" "$SUNFLOWER_DIR/default-theme"; do
+        if [[ -r "$state_file" ]]; then
+            theme_id="$(tr -d '[:space:]' < "$state_file")"
+            [[ -n "$theme_id" ]] && break
+        fi
+    done
+    [[ -z "$theme_id" ]] && theme_id="sunflower"
+
+    local theme_json="$SUNFLOWER_DIR/themes/$theme_id.json"
+    if [[ -r "$theme_json" ]] && command -v python3 >/dev/null 2>&1; then
+        python3 - "$theme_json" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1], encoding="utf-8"))
+    bg = data.get("colors", {}).get("background", "#121721").lstrip("#")
+    if len(bg) == 8:
+        bg = bg[2:]
+    r, g, b = int(bg[0:2], 16), int(bg[2:4], 16), int(bg[4:6], 16)
+    lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0
+    print("light" if lum > 0.5 else "dark")
+except Exception:
+    print("dark")
+PY
+        return
+    fi
+
+    printf 'dark\n'
+}
+
+update_settings_ini() {
+    local ini_path="$1"
+    local theme_name="$2"
+    local prefer_dark="$3"
+
+    mkdir -p "$(dirname "$ini_path")"
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$ini_path" "$theme_name" "$prefer_dark" <<'PY'
+import configparser, os, sys
+
+path, theme_name, prefer_dark = sys.argv[1], sys.argv[2], sys.argv[3]
+cfg = configparser.ConfigParser(interpolation=None)
+cfg.optionxform = str
+if os.path.isfile(path):
+    cfg.read(path, encoding="utf-8")
+if not cfg.has_section("Settings"):
+    cfg.add_section("Settings")
+cfg.set("Settings", "gtk-theme-name", theme_name)
+cfg.set("Settings", "gtk-application-prefer-dark-theme", prefer_dark)
+
+tmp_path = f"{path}.tmp"
+with open(tmp_path, "w", encoding="utf-8") as f:
+    cfg.write(f, space_around_delimiters=False)
+os.replace(tmp_path, path)
+PY
+    fi
+}
+
+main() {
+    local polarity
+    polarity="$(detect_polarity "${1:-}")"
+
+    local gtk_theme color_scheme prefer_dark
+    if [[ "$polarity" == "light" ]]; then
+        gtk_theme="adw-gtk3"
+        color_scheme="prefer-light"
+        prefer_dark="0"
+    else
+        gtk_theme="adw-gtk3-dark"
+        color_scheme="prefer-dark"
+        prefer_dark="1"
+    fi
+
+    update_settings_ini "$GTK3_SETTINGS" "$gtk_theme" "$prefer_dark"
+    update_settings_ini "$GTK4_SETTINGS" "$gtk_theme" "$prefer_dark"
+
+    if command -v gsettings >/dev/null 2>&1; then
+        gsettings set org.gnome.desktop.interface gtk-theme '' >/dev/null 2>&1 || true
+        sleep 0.05
+        gsettings set org.gnome.desktop.interface gtk-theme "$gtk_theme" >/dev/null 2>&1 || true
+
+        gsettings set org.gnome.desktop.interface color-scheme 'default' >/dev/null 2>&1 || true
+        sleep 0.05
+        gsettings set org.gnome.desktop.interface color-scheme "$color_scheme" >/dev/null 2>&1 || true
+    fi
+}
+
+main "$@"
