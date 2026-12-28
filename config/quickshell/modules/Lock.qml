@@ -116,7 +116,7 @@ Scope {
     }
 
     readonly property string currentUser: Quickshell.env("USER") || Quickshell.env("LOGNAME") || "user"
-    readonly property string hostName: Quickshell.env("HOSTNAME") || "cachyos"
+    readonly property string hostName: Quickshell.env("HOSTNAME") || "arch"
 
     readonly property string asciiCat:
         "⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⡀⠀\n" +

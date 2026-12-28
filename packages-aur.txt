@@ -1,6 +1,10 @@
+awww
 eww
 hyprmod
+mpvpaper
 otf-nothing-font-git
 papirus-folders
 python-pywalfox
+quickshell
 ttf-tabler-icons
+wlogout

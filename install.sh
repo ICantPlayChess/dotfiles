@@ -4,9 +4,53 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_DIR="$HOME/.config-backup-$(date +%Y%m%d-%H%M%S)"
 BACKED_UP=0
+DRY_RUN=0
+WITH_GREETD=0
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*"; }
+
+run() {
+    if [[ $DRY_RUN -eq 1 ]]; then
+        printf '[dry-run] %s\n' "$*"
+        return 0
+    fi
+    "$@"
+}
+
+usage() {
+    cat <<'EOF'
+Usage: ./install.sh [OPTIONS]
+
+Options:
+  -n, --dry-run       Print actions without modifying the system
+      --with-greetd   Install and enable greetd + tuigreet without prompting
+  -h, --help          Show this help message
+EOF
+}
+
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -n|--dry-run)
+                DRY_RUN=1
+                ;;
+            --with-greetd)
+                WITH_GREETD=1
+                ;;
+            -h|--help)
+                usage
+                exit 0
+                ;;
+            *)
+                warn "Unknown option: $1"
+                usage
+                exit 1
+                ;;
+        esac
+        shift
+    done
+}
 
 # 1. Package installation (pacman + AUR)
 install_packages() {
@@ -17,32 +61,90 @@ install_packages() {
 
     if [[ -f "$REPO_DIR/packages-pacman.txt" ]]; then
         log "Installing official repository packages..."
-        sudo pacman -S --needed --noconfirm - < "$REPO_DIR/packages-pacman.txt"
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] sudo pacman -S --needed --noconfirm - < %s\n' "$REPO_DIR/packages-pacman.txt"
+        else
+            sudo pacman -S --needed --noconfirm - < "$REPO_DIR/packages-pacman.txt"
+        fi
     fi
 
     local aur_helper=""
     if command -v paru >/dev/null 2>&1; then
         aur_helper="paru"
+        log "Detected AUR helper: paru"
     elif command -v yay >/dev/null 2>&1; then
         aur_helper="yay"
+        log "Detected AUR helper: yay"
     else
         log "No AUR helper found; bootstrapping yay-bin..."
-        sudo pacman -S --needed --noconfirm git base-devel
-        local tmp_dir
-        tmp_dir="$(mktemp -d)"
-        git clone https://aur.archlinux.org/yay-bin.git "$tmp_dir/yay-bin"
-        (cd "$tmp_dir/yay-bin" && makepkg -si --noconfirm)
-        rm -rf "$tmp_dir"
-        aur_helper="yay"
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] install git base-devel and build yay-bin from AUR\n'
+            aur_helper="yay"
+        else
+            sudo pacman -S --needed --noconfirm git base-devel
+            local tmp_dir
+            tmp_dir="$(mktemp -d)"
+            git clone https://aur.archlinux.org/yay-bin.git "$tmp_dir/yay-bin"
+            (cd "$tmp_dir/yay-bin" && makepkg -si --noconfirm)
+            rm -rf "$tmp_dir"
+            aur_helper="yay"
+        fi
     fi
 
     if [[ -f "$REPO_DIR/packages-aur.txt" ]]; then
         log "Installing AUR packages via $aur_helper..."
-        "$aur_helper" -S --needed --noconfirm - < "$REPO_DIR/packages-aur.txt"
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] %s -S --needed --noconfirm - < %s\n' "$aur_helper" "$REPO_DIR/packages-aur.txt"
+        else
+            "$aur_helper" -S --needed --noconfirm - < "$REPO_DIR/packages-aur.txt"
+        fi
     fi
 }
 
-# 2. Backup & symlink configs
+# 2. Optional greetd display manager setup
+setup_display_manager() {
+    local enable_greetd=$WITH_GREETD
+
+    if [[ $enable_greetd -eq 0 ]] && [[ -t 0 ]] && [[ $DRY_RUN -eq 0 ]]; then
+        printf '\033[1;34m==>\033[0m Optional: install and enable greetd (tuigreet) for Hyprland? [y/N] '
+        read -r reply
+        if [[ "$reply" =~ ^[Yy]$ ]]; then
+            enable_greetd=1
+        fi
+    elif [[ $enable_greetd -eq 0 ]] && [[ $DRY_RUN -eq 1 ]]; then
+        log "Skipping optional greetd setup in dry-run (pass --with-greetd to preview)."
+        return
+    fi
+
+    if [[ $enable_greetd -eq 0 ]]; then
+        log "Skipping greetd setup (optional)."
+        return
+    fi
+
+    if ! command -v pacman >/dev/null 2>&1; then
+        warn "pacman not found; skipping greetd setup."
+        return
+    fi
+
+    log "Installing and configuring greetd + greetd-tuigreet..."
+    run sudo pacman -S --needed --noconfirm greetd greetd-tuigreet
+    run sudo mkdir -p /etc/greetd
+    if [[ $DRY_RUN -eq 1 ]]; then
+        printf '[dry-run] write /etc/greetd/config.toml for Hyprland\n'
+    else
+        sudo tee /etc/greetd/config.toml >/dev/null <<'EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --cmd Hyprland"
+user = "greeter"
+EOF
+    fi
+    run sudo systemctl enable greetd.service
+}
+
+# 3. Backup & symlink configs (Hyprland + Quickshell only; exclude Niri/Crabshell)
 link_config() {
     local src="$1"
     local dst="$2"
@@ -53,95 +155,114 @@ link_config() {
 
     if [[ -e "$dst" || -L "$dst" ]]; then
         if [[ $BACKED_UP -eq 0 ]]; then
-            mkdir -p "$BACKUP_DIR"
+            run mkdir -p "$BACKUP_DIR"
             BACKED_UP=1
             log "Backing up existing configs to $BACKUP_DIR"
         fi
-        mv "$dst" "$BACKUP_DIR/"
+        run mv "$dst" "$BACKUP_DIR/"
     fi
 
-    mkdir -p "$(dirname "$dst")"
-    ln -s "$src" "$dst"
+    run mkdir -p "$(dirname "$dst")"
+    run ln -s "$src" "$dst"
 }
 
 deploy_configs() {
-    log "Deploying ~/.config symlinks..."
-    for app_dir in "$REPO_DIR/config"/*; do
-        [[ -e "$app_dir" ]] || continue
-        local app_name
-        app_name="$(basename "$app_dir")"
-        link_config "$app_dir" "$HOME/.config/$app_name"
+    log "Deploying Hyprland and Quickshell symlinks (excluding Niri/Crabshell)..."
+    for app_name in hypr quickshell; do
+        local app_dir="$REPO_DIR/config/$app_name"
+        if [[ -d "$app_dir" ]]; then
+            link_config "$app_dir" "$HOME/.config/$app_name"
+        else
+            warn "Missing config directory: $app_dir"
+        fi
     done
 
-    if [[ -f "$REPO_DIR/local-bin/sunflower-theme" ]]; then
-        mkdir -p "$HOME/.local/bin"
-        cp "$REPO_DIR/local-bin/sunflower-theme" "$HOME/.local/bin/sunflower-theme"
-        chmod +x "$HOME/.local/bin/sunflower-theme"
-    fi
+    for bin_name in sunflower-theme reload-gtk-theme; do
+        if [[ -f "$REPO_DIR/local-bin/$bin_name" ]]; then
+            run mkdir -p "$HOME/.local/bin"
+            run cp "$REPO_DIR/local-bin/$bin_name" "$HOME/.local/bin/$bin_name"
+            run chmod +x "$HOME/.local/bin/$bin_name"
+        fi
+    done
 
     if [[ -d "$REPO_DIR/local-share/fonts" ]]; then
         log "Installing local fonts..."
-        mkdir -p "$HOME/.local/share/fonts"
-        cp -rn "$REPO_DIR/local-share/fonts/"* "$HOME/.local/share/fonts/" 2>/dev/null || \
-            cp -r "$REPO_DIR/local-share/fonts/"* "$HOME/.local/share/fonts/"
-        if command -v fc-cache >/dev/null 2>&1; then
-            fc-cache -fv >/dev/null
-        fi
-    fi
-
-    if [[ -f "$REPO_DIR/firefox/chrome/userChrome.css" ]]; then
-        local ff_profiles=()
-        while IFS= read -r -d '' p; do
-            ff_profiles+=("$p")
-        done < <(find "$HOME/.mozilla/firefox" "$HOME/.config/mozilla/firefox" -maxdepth 1 -type d -name "*.default*" -print0 2>/dev/null || true)
-
-        if [[ ${#ff_profiles[@]} -gt 0 ]]; then
-            log "Installing Firefox userChrome.css..."
-            for prof in "${ff_profiles[@]}"; do
-                mkdir -p "$prof/chrome"
-                sed "s|\$HOME|$HOME|g" "$REPO_DIR/firefox/chrome/userChrome.css" > "$prof/chrome/userChrome.css"
-            done
+        run mkdir -p "$HOME/.local/share/fonts"
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] copy %s/local-share/fonts/* -> %s/.local/share/fonts/\n' "$REPO_DIR" "$HOME"
         else
-            warn "No Firefox profile found yet. Launch Firefox once and re-run ./install.sh to install userChrome.css."
+            cp -rn "$REPO_DIR/local-share/fonts/"* "$HOME/.local/share/fonts/" 2>/dev/null || \
+                cp -r "$REPO_DIR/local-share/fonts/"* "$HOME/.local/share/fonts/"
+            if command -v fc-cache >/dev/null 2>&1; then
+                fc-cache -fv >/dev/null
+            fi
         fi
     fi
 }
 
-# 3. Cache directories & starter wallpapers
+# 4. Cache directories & wallpapers
 setup_directories_and_wallpapers() {
     log "Creating cache and wallpaper directories..."
-    mkdir -p \
+    run mkdir -p \
         "$HOME/.cache/wal" \
         "$HOME/.cache/sunflower" \
         "$HOME/.cache/quickshell/wallpaper-thumbs" \
         "$HOME/Pictures/Wallpapers"
 
-    if [[ -d "$REPO_DIR/wallpapers" ]] && [[ -z "$(ls -A "$HOME/Pictures/Wallpapers" 2>/dev/null)" ]]; then
-        log "Copying starter wallpapers to ~/Pictures/Wallpapers..."
-        cp -n "$REPO_DIR/wallpapers/"* "$HOME/Pictures/Wallpapers/" 2>/dev/null || true
+    if [[ -d "$REPO_DIR/wallpapers" ]]; then
+        log "Syncing missing wallpapers to ~/Pictures/Wallpapers..."
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] cp -n %s/wallpapers/* %s/Pictures/Wallpapers/\n' "$REPO_DIR" "$HOME"
+        else
+            cp -n "$REPO_DIR/wallpapers/"* "$HOME/Pictures/Wallpapers/" 2>/dev/null || true
+        fi
     fi
 
-    if [[ ! -f "$HOME/.cache/sunflower/current-wallpaper" ]] && [[ -f "$HOME/Pictures/Wallpapers/a_pile_of_wood_with_snow_on_top.jpg" ]]; then
-        printf '%s\n' "$HOME/Pictures/Wallpapers/a_pile_of_wood_with_snow_on_top.jpg" > "$HOME/.cache/sunflower/current-wallpaper"
+    if [[ ! -f "$HOME/.cache/sunflower/current-wallpaper" ]]; then
+        local starter=""
+        for candidate in \
+            "$HOME/Pictures/Wallpapers/47q8pcem4wpa1.jpg" \
+            "$HOME/Pictures/Wallpapers/a_pile_of_wood_with_snow_on_top.jpg"; do
+            if [[ -f "$candidate" ]]; then
+                starter="$candidate"
+                break
+            fi
+        done
+        if [[ -n "$starter" ]]; then
+            if [[ $DRY_RUN -eq 1 ]]; then
+                printf '[dry-run] seed %s/.cache/sunflower/current-wallpaper -> %s\n' "$HOME" "$starter"
+            else
+                printf '%s\n' "$starter" > "$HOME/.cache/sunflower/current-wallpaper"
+            fi
+        fi
     fi
 }
 
-# 4. Pywalfox & initial theme sync
+# 5. Pywalfox & initial theme sync
 setup_theming() {
     if [[ -x /usr/bin/pywalfox ]]; then
         log "Configuring Pywalfox native messaging host..."
-        sudo /usr/bin/pywalfox install --global || warn "pywalfox install failed; run 'sudo /usr/bin/pywalfox install --global' manually."
-        echo "    Reminder: Install the 'Pywalfox' extension in Firefox for live browser theming."
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] sudo /usr/bin/pywalfox install --global\n'
+        else
+            sudo /usr/bin/pywalfox install --global || warn "pywalfox install failed; run 'sudo /usr/bin/pywalfox install --global' manually."
+        fi
     fi
 
     if [[ -f "$HOME/.config/quickshell/scripts/sync-terminal-theme.py" ]]; then
         log "Running initial theme sync..."
-        python3 "$HOME/.config/quickshell/scripts/sync-terminal-theme.py" || warn "sync-terminal-theme.py exited with a warning."
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] python3 %s/.config/quickshell/scripts/sync-terminal-theme.py\n' "$HOME"
+        else
+            python3 "$HOME/.config/quickshell/scripts/sync-terminal-theme.py" || warn "sync-terminal-theme.py exited with a warning."
+        fi
     fi
 }
 
 main() {
+    parse_args "$@"
     install_packages
+    setup_display_manager
     deploy_configs
     setup_directories_and_wallpapers
     setup_theming

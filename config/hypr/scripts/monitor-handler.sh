@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-INTERNAL_MONITOR="eDP-1"
-EXTERNAL_MONITOR="HDMI-A-1"
+detect_internal() {
+    hyprctl monitors -j 2>/dev/null | jq -r '
+        ([ .[] | select(.name == "eDP-1") ][0].name)
+        // ([ .[] | select(.name | test("^(eDP|LVDS)-")) ][0].name)
+        // (.[0].name)
+        // "eDP-1"
+    ' 2>/dev/null || echo "eDP-1"
+}
+
+INTERNAL_MONITOR="$(detect_internal)"
+EXTERNAL_MONITOR="${EXTERNAL_MONITOR:-HDMI-A-1}"
 
 active_external() {
     hyprctl monitors -j 2>/dev/null | jq -r --arg internal "$INTERNAL_MONITOR" --arg ext "$EXTERNAL_MONITOR" '
