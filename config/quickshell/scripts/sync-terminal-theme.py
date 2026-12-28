@@ -138,6 +138,7 @@ def _render_themed_cat_png(logo_png: Path, out_png: Path, colors: dict) -> bool:
 
 def update_fastfetch(colors: dict) -> None:
     primary = colors.get("accent", "#5b8def")
+    secondary = colors.get("accentActive") or colors.get("accentHover") or colors.get("info") or primary
     muted_fg = colors.get("textMuted") or colors.get("textSecondary") or "#7c8ca3"
 
     FASTFETCH_CONFIG.parent.mkdir(parents=True, exist_ok=True)

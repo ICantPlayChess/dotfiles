@@ -150,9 +150,10 @@ reload_kitty() {
     if ! command -v kitten >/dev/null 2>&1; then
         return
     fi
+    local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
     shopt -s nullglob
     local kitty_sockets=(
-        "$XDG_RUNTIME_DIR"/kitty-*
+        "$runtime_dir"/kitty-*
     )
     local socket
     for socket in "${kitty_sockets[@]}"; do
@@ -233,6 +234,75 @@ with open(sys.argv[2], "w") as f:
     f.write("\n".join(lines) + "\n")
 PY
     pkill -USR1 kitty >/dev/null 2>&1 || true
+}
+
+apply_starship() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    local script_dir config_real template_path=""
+    script_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+    config_real="$(readlink -f "$CONFIG_DIR" 2>/dev/null || printf '%s' "$CONFIG_DIR")"
+
+    local candidate
+    for candidate in \
+        "$script_dir/../config/starship.toml.tmpl" \
+        "$(dirname "$config_real")/starship.toml.tmpl" \
+        "$HOME/Projects/dotfiles/config/starship.toml.tmpl"; do
+        if [[ -f "$candidate" ]]; then
+            template_path="$candidate"
+            break
+        fi
+    done
+
+    if [[ -z "$template_path" ]]; then
+        echo "Sunflower: starship template not found." >&2
+        return 0
+    fi
+
+    local starship_conf="$HOME/.config/starship.toml"
+    mkdir -p "$HOME/.config"
+    if [[ -L "$starship_conf" ]]; then
+        mkdir -p "$(dirname "$(readlink -m "$starship_conf")")"
+    fi
+
+    python3 - "$theme_json" "$template_path" "$starship_conf" <<'PY'
+import json, sys
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    data = json.load(f)
+c = data.get("colors", {})
+
+accent = c.get("accent", "#a7c080")
+values = {
+    "theme_id": data.get("id", "unknown"),
+    "accent": accent,
+    "secondary": c.get("accentActive") or c.get("accentHover") or c.get("info") or accent,
+    "background": c.get("background", "#2d353b"),
+    "surface": c.get("surface", c.get("background", "#2d353b")),
+    "foreground": c.get("text", "#d3c6aa"),
+    "muted": c.get("textMuted") or c.get("textSecondary") or "#859289",
+    "success": c.get("success", accent),
+    "warning": c.get("warning", "#dbbc7f"),
+    "error": c.get("error", "#e67e80"),
+}
+
+with open(sys.argv[2], encoding="utf-8") as f:
+    tmpl = f.read()
+
+rendered = tmpl
+for key, val in values.items():
+    rendered = rendered.replace("{{" + key + "}}", val)
+
+with open(sys.argv[3], "w", encoding="utf-8") as f:
+    f.write(rendered)
+PY
+}
+
+sync_terminal_theme() {
+    command -v python3 >/dev/null 2>&1 || return 0
+    local sync_script="$HOME/.config/quickshell/scripts/sync-terminal-theme.py"
+    if [[ -f "$sync_script" ]]; then
+        python3 "$sync_script" "$theme_id" >/dev/null 2>&1 || true
+    fi
 }
 
 apply_kdeglobals() {
@@ -395,8 +465,10 @@ main() {
     apply_gtk
     apply_kvantum
     apply_kitty
+    apply_starship
     apply_kdeglobals
     apply_firefox
+    sync_terminal_theme
     save_active_theme
 
     reload_hyprland

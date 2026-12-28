@@ -218,6 +218,10 @@ deploy_configs() {
         fi
     done
 
+    if [[ -f "$REPO_DIR/config/starship.toml.tmpl" ]]; then
+        link_config "$REPO_DIR/config/starship.toml" "$HOME/.config/starship.toml"
+    fi
+
     expand_home_placeholders "$HOME/.config/qt6ct/qt6ct.conf" "$REPO_DIR/config/qt6ct/qt6ct.conf"
     expand_home_placeholders "$HOME/.config/wlogout/style.css" "$REPO_DIR/config/wlogout/style.css"
 
@@ -235,9 +239,8 @@ EOF
 
     for bin_name in sunflower-theme reload-gtk-theme; do
         if [[ -f "$REPO_DIR/local-bin/$bin_name" ]]; then
-            run mkdir -p "$HOME/.local/bin"
-            run cp "$REPO_DIR/local-bin/$bin_name" "$HOME/.local/bin/$bin_name"
-            run chmod +x "$HOME/.local/bin/$bin_name"
+            run chmod +x "$REPO_DIR/local-bin/$bin_name"
+            link_config "$REPO_DIR/local-bin/$bin_name" "$HOME/.local/bin/$bin_name"
         fi
     done
 

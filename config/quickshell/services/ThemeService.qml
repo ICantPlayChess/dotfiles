@@ -212,11 +212,11 @@ QtObject {
             Quickshell.execDetached([
                 "sh",
                 "-c",
-                "python3 \"$1\" \"$2\" && python3 \"$3\" auto",
+                "python3 \"$1\" \"$2\" && \"$3\" auto",
                 "sh",
                 root.autoScriptPath,
                 WallpaperService.current,
-                root.syncScriptPath
+                root.switcherPath
             ]);
         }
     }
@@ -229,12 +229,11 @@ QtObject {
             Quickshell.execDetached([
                 "sh",
                 "-c",
-                "python3 \"$1\" \"$2\" && \"$3\" auto && python3 \"$4\" auto",
+                "python3 \"$1\" \"$2\" && \"$3\" auto",
                 "sh",
                 root.autoScriptPath,
                 WallpaperService.current || "",
-                root.switcherPath,
-                root.syncScriptPath
+                root.switcherPath
             ]);
             Core.Theme.themeFile.reload();
             return;

@@ -40,6 +40,7 @@ qt6-imageformats
 qt6ct
 slurp
 socat
+starship
 ttf-iosevka-nerd
 ttf-jetbrains-mono-nerd
 ttf-meslo-nerd
