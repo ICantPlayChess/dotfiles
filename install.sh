@@ -59,12 +59,27 @@ install_packages() {
         return
     fi
 
+    local aur_fallback=()
     if [[ -f "$REPO_DIR/packages-pacman.txt" ]]; then
-        log "Installing official repository packages..."
-        if [[ $DRY_RUN -eq 1 ]]; then
-            printf '[dry-run] sudo pacman -S --needed --noconfirm - < %s\n' "$REPO_DIR/packages-pacman.txt"
-        else
-            sudo pacman -S --needed --noconfirm - < "$REPO_DIR/packages-pacman.txt"
+        mapfile -t pacman_pkgs < <(grep -vE '^[[:space:]]*(#|$)' "$REPO_DIR/packages-pacman.txt")
+        local filtered_pacman=()
+        local pkg
+        for pkg in "${pacman_pkgs[@]}"; do
+            if [[ "$pkg" == "adw-gtk-theme" ]] && ! pacman -Si adw-gtk-theme >/dev/null 2>&1; then
+                warn "adw-gtk-theme not found in pacman repos; will fall back to adw-gtk3-git via AUR."
+                aur_fallback+=("adw-gtk3-git")
+                continue
+            fi
+            filtered_pacman+=("$pkg")
+        done
+
+        if [[ ${#filtered_pacman[@]} -gt 0 ]]; then
+            log "Installing official repository packages..."
+            if [[ $DRY_RUN -eq 1 ]]; then
+                printf '[dry-run] sudo pacman -S --needed --noconfirm %s\n' "${filtered_pacman[*]}"
+            else
+                sudo pacman -S --needed --noconfirm "${filtered_pacman[@]}"
+            fi
         fi
     fi
 
@@ -91,12 +106,20 @@ install_packages() {
         fi
     fi
 
+    local aur_pkgs=()
     if [[ -f "$REPO_DIR/packages-aur.txt" ]]; then
+        mapfile -t aur_pkgs < <(grep -vE '^[[:space:]]*(#|$)' "$REPO_DIR/packages-aur.txt")
+    fi
+    if [[ ${#aur_fallback[@]} -gt 0 ]]; then
+        aur_pkgs+=("${aur_fallback[@]}")
+    fi
+
+    if [[ ${#aur_pkgs[@]} -gt 0 ]]; then
         log "Installing AUR packages via $aur_helper..."
         if [[ $DRY_RUN -eq 1 ]]; then
-            printf '[dry-run] %s -S --needed --noconfirm - < %s\n' "$aur_helper" "$REPO_DIR/packages-aur.txt"
+            printf '[dry-run] %s -S --needed --noconfirm %s\n' "$aur_helper" "${aur_pkgs[*]}"
         else
-            "$aur_helper" -S --needed --noconfirm - < "$REPO_DIR/packages-aur.txt"
+            "$aur_helper" -S --needed --noconfirm "${aur_pkgs[@]}"
         fi
     fi
 }
@@ -144,7 +167,25 @@ EOF
     run sudo systemctl enable greetd.service
 }
 
-# 3. Backup & symlink configs (Hyprland + Quickshell only; exclude Niri/Crabshell)
+# 3. Backup & symlink configs (exclude Niri/Crabshell)
+expand_home_placeholders() {
+    local target="$1"
+    local fallback="${2:-}"
+    local check_path="$target"
+    if [[ ! -f "$check_path" && $DRY_RUN -eq 1 && -n "$fallback" ]]; then
+        check_path="$fallback"
+    fi
+    [[ -f "$check_path" ]] || return 0
+    if grep -qE '\$HOME|/home/[^/]+/\.config/' "$check_path"; then
+        log "Substituting \$HOME in $target..."
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] sed -i -E "s|\\$HOME|%s|g; s|/home/[^/]+/\\.config/|%s/.config/|g" %s\n' "$HOME" "$HOME" "$target"
+        else
+            sed -i -E "s|\\\$HOME|$HOME|g; s|/home/[^/]+/\.config/|$HOME/.config/|g" "$target"
+        fi
+    fi
+}
+
 link_config() {
     local src="$1"
     local dst="$2"
@@ -167,8 +208,8 @@ link_config() {
 }
 
 deploy_configs() {
-    log "Deploying Hyprland and Quickshell symlinks (excluding Niri/Crabshell)..."
-    for app_name in hypr quickshell; do
+    log "Deploying desktop config symlinks (excluding Niri/Crabshell)..."
+    for app_name in hypr quickshell kitty fastfetch sunflower qt6ct wlogout fish cava; do
         local app_dir="$REPO_DIR/config/$app_name"
         if [[ -d "$app_dir" ]]; then
             link_config "$app_dir" "$HOME/.config/$app_name"
@@ -176,6 +217,21 @@ deploy_configs() {
             warn "Missing config directory: $app_dir"
         fi
     done
+
+    expand_home_placeholders "$HOME/.config/qt6ct/qt6ct.conf" "$REPO_DIR/config/qt6ct/qt6ct.conf"
+    expand_home_placeholders "$HOME/.config/wlogout/style.css" "$REPO_DIR/config/wlogout/style.css"
+
+    if [[ ! -f "$HOME/.config/brave-flags.conf" ]]; then
+        log "Creating ~/.config/brave-flags.conf with dark-mode flags..."
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] write %s/.config/brave-flags.conf\n' "$HOME"
+        else
+            cat >"$HOME/.config/brave-flags.conf" <<'EOF'
+--enable-features=WebUIDarkMode
+--force-dark-mode
+EOF
+        fi
+    fi
 
     for bin_name in sunflower-theme reload-gtk-theme; do
         if [[ -f "$REPO_DIR/local-bin/$bin_name" ]]; then
@@ -249,12 +305,50 @@ setup_theming() {
         fi
     fi
 
-    if [[ -f "$HOME/.config/quickshell/scripts/sync-terminal-theme.py" ]]; then
+    local auto_script="$HOME/.config/quickshell/scripts/generate-auto-theme.py"
+    if [[ -f "$auto_script" ]] || { [[ $DRY_RUN -eq 1 ]] && [[ -f "$REPO_DIR/config/quickshell/scripts/generate-auto-theme.py" ]]; }; then
+        log "Generating initial auto theme..."
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] python3 %s\n' "$auto_script"
+        else
+            python3 "$auto_script" || warn "generate-auto-theme.py exited with a warning."
+        fi
+    fi
+
+    local initial_theme=""
+    for state_file in "$HOME/.config/sunflower/active-theme" "$HOME/.config/sunflower/default-theme"; do
+        if [[ -r "$state_file" ]]; then
+            initial_theme="$(tr -d '[:space:]' < "$state_file")"
+            [[ -n "$initial_theme" ]] && break
+        fi
+    done
+    [[ -z "$initial_theme" ]] && initial_theme="sunflower"
+
+    if [[ -x "$HOME/.local/bin/sunflower-theme" ]]; then
+        log "Applying initial Sunflower theme ($initial_theme)..."
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] %s/.local/bin/sunflower-theme %s\n' "$HOME" "$initial_theme"
+        else
+            "$HOME/.local/bin/sunflower-theme" "$initial_theme" || warn "sunflower-theme exited with a warning."
+        fi
+    fi
+
+    local sync_script="$HOME/.config/quickshell/scripts/sync-terminal-theme.py"
+    if [[ -f "$sync_script" ]] || { [[ $DRY_RUN -eq 1 ]] && [[ -f "$REPO_DIR/config/quickshell/scripts/sync-terminal-theme.py" ]]; }; then
         log "Running initial theme sync..."
         if [[ $DRY_RUN -eq 1 ]]; then
-            printf '[dry-run] python3 %s/.config/quickshell/scripts/sync-terminal-theme.py\n' "$HOME"
+            printf '[dry-run] python3 %s\n' "$sync_script"
         else
-            python3 "$HOME/.config/quickshell/scripts/sync-terminal-theme.py" || warn "sync-terminal-theme.py exited with a warning."
+            python3 "$sync_script" || warn "sync-terminal-theme.py exited with a warning."
+        fi
+    fi
+
+    if [[ -x "$HOME/.local/bin/reload-gtk-theme" ]]; then
+        log "Applying GTK dark theme..."
+        if [[ $DRY_RUN -eq 1 ]]; then
+            printf '[dry-run] %s/.local/bin/reload-gtk-theme dark\n' "$HOME"
+        else
+            "$HOME/.local/bin/reload-gtk-theme" dark || warn "reload-gtk-theme exited with a warning."
         fi
     fi
 }

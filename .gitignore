@@ -8,3 +8,5 @@ __pycache__/
 *~
 launcher-usage.json
 current-wallpaper
+config/fish/fish_variables
+config/hypr/hyprmod/

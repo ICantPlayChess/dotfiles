@@ -1,8 +1,10 @@
+adw-gtk-theme
 awesome-terminal-fonts
 blueman
 bluez
 bluez-utils
 brightnessctl
+btop
 cava
 cliphist
 dolphin
@@ -10,9 +12,11 @@ fastfetch
 ffmpegthumbnailer
 ffmpegthumbs
 fish
+grim
 gst-plugin-pipewire
 hyprland
 hyprlock
+hyprpicker
 hyprpolkitagent
 imagemagick
 inter-font
@@ -31,7 +35,10 @@ pipewire-alsa
 pipewire-pulse
 playerctl
 python
+python-pillow
 qt6-imageformats
+qt6ct
+slurp
 socat
 ttf-iosevka-nerd
 ttf-jetbrains-mono-nerd

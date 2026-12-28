@@ -1,4 +1,5 @@
 awww
+brave-origin-bin
 eww
 hyprmod
 mpvpaper

@@ -113,9 +113,16 @@ Complete, reproducible CachyOS Wayland desktop setup featuring a **Quickshell Dy
    chmod +x install.sh
    ./install.sh
    ```
-   This installs `packages-pacman.txt` and `packages-aur.txt`, backs up any existing `~/.config/<app>` folders to `~/.config-backup-<timestamp>/`, symlinks configs, installs fonts, sets up `pywalfox`, copies starter wallpapers if `~/Pictures/Wallpapers` is empty, and runs the initial theme sync.
+   This installs `packages-pacman.txt` (falling back to `adw-gtk3-git` from AUR if `adw-gtk-theme` isn't available) and `packages-aur.txt`, backs up any existing `~/.config/<app>` folders to `~/.config-backup-<timestamp>/`, symlinks `hypr`, `quickshell`, `kitty`, `fastfetch`, `sunflower`, `qt6ct`, `wlogout`, `fish`, and `cava`, expands `$HOME` paths in `qt6ct.conf` and `wlogout/style.css`, creates `~/.config/brave-flags.conf` with dark-mode flags if missing, installs fonts, sets up `pywalfox`, copies missing starter wallpapers to `~/Pictures/Wallpapers`, and runs initial theme generation (`generate-auto-theme.py`, `sunflower-theme`, `sync-terminal-theme.py`, and `reload-gtk-theme dark`).
 
-3. **Enable Firefox Pywalfox:**
+3. **Brave dark-mode flags (`~/.config/brave-flags.conf`):**
+   If you use Brave Origin, `install.sh` seeds `~/.config/brave-flags.conf` when absent:
+   ```text
+   --enable-features=WebUIDarkMode
+   --force-dark-mode
+   ```
+
+4. **Enable Firefox Pywalfox (optional):**
    Install the **Pywalfox** extension in Firefox and enable `toolkit.legacyUserProfileCustomizations.stylesheets` in `about:config` for `userChrome.css`.
 
 > **Tip:** Drop any `.mp4`, `.webm`, `.mkv`, `.jpg`, or `.png` files into `~/Pictures/Wallpapers/` and pick them with `SUPER + SHIFT + P`.

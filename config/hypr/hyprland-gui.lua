@@ -7,7 +7,7 @@ hl.env("XCURSOR_SIZE", "19")
 -- Settings
 hl.config({
     decoration = {
-        active_opacity = 0.95,
+        active_opacity = 0.85,
         blur = {
             enabled = true,
             noise = 0.022,
@@ -15,7 +15,7 @@ hl.config({
             size = 12,
             xray = false,
         },
-        inactive_opacity = 0.85,
+        inactive_opacity = 0.8,
         rounding = 4,
         rounding_power = 2.0,
     },
