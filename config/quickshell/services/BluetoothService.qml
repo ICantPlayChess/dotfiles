@@ -50,24 +50,343 @@ Singleton {
         const now = root.connectedAddresses();
         const prev = root.lastConnected;
 
-        root.lastConnected = now;
-
         // Devices arrive asynchronously after the adapter appears, so the first pass is bookkeeping only.
         if (!root.btPrimed) {
             root.btPrimed = true;
+            root.lastConnected = now;
             return;
         }
 
-        for (const addr of now)
+        const settled = [];
+        for (const addr of now) {
+            const dev = root.deviceByAddress(addr);
+            // Ignore transient connections while BlueZ is still actively pairing.
+            if (dev && dev.pairing === true)
+                continue;
+            settled.push(addr);
             if (prev.indexOf(addr) === -1)
-                root.notify(root.displayName(root.deviceByAddress(addr)), "Connected", "bluetooth-active", "low");
+                root.notify(root.displayName(dev), "Connected", "bluetooth-active", "low");
+        }
 
         for (const addr of prev)
             if (now.indexOf(addr) === -1) {
                 const gone = root.deviceByAddress(addr);
                 root.notify(gone ? root.displayName(gone) : addr, "Disconnected", "bluetooth-disabled", "normal");
+                root.clearAudioCheckState(addr);
             }
+
+        root.lastConnected = settled;
     }
+
+    // Audio sink registration guard (strictly skips HID devices and pairing/transient states)
+
+    property var pendingAudioChecks: ({})
+    property var audioCheckedForConn: ({})
+    property var wpRestartedForConn: ({})
+    property string activeAudioCheckAddr: ""
+    property double lastWpRestartMs: 0
+    readonly property int audioStabilityDelayMs: 6000
+
+    function normalizeBtMac(addr) {
+        return String(addr || "").trim().toUpperCase().replace(/:/g, "_");
+    }
+
+    function isHidIcon(rawIcon) {
+        const icon = String(rawIcon || "").toLowerCase();
+        return icon.indexOf("input-") === 0
+            || icon.indexOf("keyboard") !== -1
+            || icon.indexOf("mouse") !== -1
+            || icon.indexOf("joypad") !== -1
+            || icon.indexOf("gaming") !== -1;
+    }
+
+    function isAudioIcon(rawIcon) {
+        const icon = String(rawIcon || "").toLowerCase();
+        return icon.indexOf("audio-") === 0
+            || icon.indexOf("headset") !== -1
+            || icon.indexOf("headphone") !== -1
+            || icon.indexOf("speaker") !== -1;
+    }
+
+    function isDeviceReadyForAudioCheck(dev) {
+        if (!dev)
+            return false;
+        if (dev.pairing === true)
+            return false;
+        if (dev.paired !== true)
+            return false;
+        if (dev.connected !== true)
+            return false;
+        if (dev.state !== undefined && dev.state !== BluetoothDeviceState.Connected)
+            return false;
+        return true;
+    }
+
+    // Returns "audio", "hid", or "unknown" from `bluetoothctl info` stdout.
+    function classifyDeviceInfo(text) {
+        const raw = String(text || "");
+        const lower = raw.toLowerCase();
+
+        // Explicit audio profile UUIDs: A2DP Sink (0000110b), Handsfree (0000111e)
+        if (lower.indexOf("0000110b") !== -1 || lower.indexOf("0000111e") !== -1)
+            return "audio";
+
+        const iconMatch = raw.match(/^\s*Icon:\s*(\S+)/mi);
+        if (iconMatch) {
+            if (root.isAudioIcon(iconMatch[1]))
+                return "audio";
+            if (root.isHidIcon(iconMatch[1]))
+                return "hid";
+        }
+
+        // Bluetooth Major Device Class 0x0400 = Audio/Video
+        const classMatch = raw.match(/^\s*Class:\s*(0x[0-9a-f]+)/mi);
+        if (classMatch) {
+            const cls = parseInt(classMatch[1], 16);
+            if (!isNaN(cls) && (cls & 0x001f00) === 0x000400)
+                return "audio";
+        }
+
+        // HID over GATT (00001812) or Classic HID (00001124) with no audio indicators
+        if (lower.indexOf("00001812") !== -1 || lower.indexOf("00001124") !== -1)
+            return "hid";
+
+        return "unknown";
+    }
+
+    function setAudioCheckEntry(addr, entry) {
+        const next = Object.assign({}, root.pendingAudioChecks);
+        if (entry)
+            next[addr] = entry;
+        else
+            delete next[addr];
+        root.pendingAudioChecks = next;
+        audioCheckTimer.running = Object.keys(next).length > 0;
+    }
+
+    function markAudioChecked(addr) {
+        const next = Object.assign({}, root.audioCheckedForConn);
+        next[addr] = true;
+        root.audioCheckedForConn = next;
+    }
+
+    function markWpRestarted(addr) {
+        const next = Object.assign({}, root.wpRestartedForConn);
+        next[addr] = true;
+        root.wpRestartedForConn = next;
+    }
+
+    function clearAudioCheckState(addr) {
+        if (!addr)
+            return;
+        if (root.pendingAudioChecks[addr])
+            root.setAudioCheckEntry(addr, null);
+        if (root.audioCheckedForConn[addr]) {
+            const nextChecked = Object.assign({}, root.audioCheckedForConn);
+            delete nextChecked[addr];
+            root.audioCheckedForConn = nextChecked;
+        }
+        if (root.wpRestartedForConn[addr]) {
+            const nextRestart = Object.assign({}, root.wpRestartedForConn);
+            delete nextRestart[addr];
+            root.wpRestartedForConn = nextRestart;
+        }
+    }
+
+    function syncAudioChecks() {
+        if (!root.btPrimed)
+            return;
+
+        const readyNow = {};
+        for (const d of root.allDevices) {
+            if (!d || !d.address)
+                continue;
+            const addr = String(d.address);
+
+            if (!root.isDeviceReadyForAudioCheck(d))
+                continue;
+
+            readyNow[addr] = true;
+
+            // Never inspect or restart audio services for keyboards/mice.
+            if (root.isHidIcon(d.icon))
+                continue;
+
+            if (root.audioCheckedForConn[addr] || root.pendingAudioChecks[addr])
+                continue;
+
+            root.setAudioCheckEntry(addr, {
+                stage: root.isAudioIcon(d.icon) ? "check" : "probe",
+                dueAt: Date.now() + root.audioStabilityDelayMs,
+                mac: root.normalizeBtMac(addr),
+                attempts: 0
+            });
+        }
+
+        // Cancel pending checks and reset per-connection flags once no longer stably paired+connected.
+        const known = Object.assign({}, root.pendingAudioChecks, root.audioCheckedForConn, root.wpRestartedForConn);
+        for (const addr in known) {
+            if (!readyNow[addr])
+                root.clearAudioCheckState(addr);
+        }
+    }
+
+    function processAudioChecks() {
+        if (audioProbeProc.running || audioInspectProc.running || audioFixProc.running)
+            return;
+
+        const keys = Object.keys(root.pendingAudioChecks);
+        if (keys.length === 0) {
+            audioCheckTimer.running = false;
+            return;
+        }
+
+        const now = Date.now();
+        for (let i = 0; i < keys.length; i++) {
+            const addr = keys[i];
+            const entry = root.pendingAudioChecks[addr];
+            const dev = root.deviceByAddress(addr);
+
+            // Abort immediately if pairing resumed, unpaired, or disconnected during the 6s stability window.
+            if (!root.isDeviceReadyForAudioCheck(dev)) {
+                root.clearAudioCheckState(addr);
+                continue;
+            }
+
+            if (entry.dueAt > now)
+                continue;
+
+            root.activeAudioCheckAddr = addr;
+            if (entry.stage === "probe") {
+                audioProbeProc.command = ["bluetoothctl", "info", addr];
+                audioProbeProc.running = true;
+            } else {
+                audioInspectProc.command = ["sh", "-c", "printf '%s\\n' '---SINKS---'; pactl list sinks short; printf '%s\\n' '---CARDS---'; pactl list cards short"];
+                audioInspectProc.running = true;
+            }
+            return;
+        }
+    }
+
+    property Timer audioCheckTimer: Timer {
+        interval: 500
+        running: false
+        repeat: true
+        onTriggered: root.processAudioChecks()
+    }
+
+    property Process audioProbeProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const addr = root.activeAudioCheckAddr;
+                root.activeAudioCheckAddr = "";
+                const entry = root.pendingAudioChecks[addr];
+                if (!entry)
+                    return;
+
+                const dev = root.deviceByAddress(addr);
+                if (!root.isDeviceReadyForAudioCheck(dev)) {
+                    root.clearAudioCheckState(addr);
+                    return;
+                }
+
+                const kind = root.classifyDeviceInfo(this.text);
+                if (kind === "audio") {
+                    // Already waited the full 6s continuous stability window.
+                    root.setAudioCheckEntry(addr, {
+                        stage: "check",
+                        dueAt: Date.now(),
+                        mac: entry.mac,
+                        attempts: 0
+                    });
+                } else {
+                    root.markAudioChecked(addr);
+                    root.setAudioCheckEntry(addr, null);
+                }
+            }
+        }
+    }
+
+    property Process audioInspectProc: Process {
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const addr = root.activeAudioCheckAddr;
+                root.activeAudioCheckAddr = "";
+                const entry = root.pendingAudioChecks[addr];
+                if (!entry)
+                    return;
+
+                const dev = root.deviceByAddress(addr);
+                if (!root.isDeviceReadyForAudioCheck(dev)) {
+                    root.clearAudioCheckState(addr);
+                    return;
+                }
+
+                const raw = String(this.text || "");
+                const parts = raw.split("---CARDS---");
+                const sinksText = (parts[0] || "").toUpperCase();
+                const cardsText = (parts[1] || "").toUpperCase();
+                const mac = entry.mac;
+
+                // Sink already registered with PipeWire/WirePlumber.
+                if (sinksText.indexOf("BLUEZ_OUTPUT." + mac) !== -1) {
+                    root.markAudioChecked(addr);
+                    root.setAudioCheckEntry(addr, null);
+                    return;
+                }
+
+                const cardName = "bluez_card." + mac;
+                const hasCard = cardsText.indexOf("BLUEZ_CARD." + mac) !== -1;
+
+                if (entry.attempts === 0) {
+                    if (hasCard) {
+                        // Targeted profile retry only — never triggers BlueZ pairing/reconnect loops.
+                        audioFixProc.command = [
+                            "sh", "-c",
+                            "pactl set-card-profile \"$1\" a2dp-sink 2>/dev/null || pactl set-card-profile \"$1\" a2dp-sink-sbc 2>/dev/null || pactl set-card-profile \"$1\" a2dp-sink-sbc_xq 2>/dev/null || true",
+                            "_", cardName
+                        ];
+                        audioFixProc.running = true;
+                    }
+                    // Give WirePlumber one extra 3s window after the retry (or absent card) before one-shot fallback.
+                    root.setAudioCheckEntry(addr, {
+                        stage: "check",
+                        dueAt: Date.now() + 3000,
+                        mac: mac,
+                        attempts: 1
+                    });
+                    return;
+                }
+
+                // One-shot fallback per connection: restart WirePlumber only (never PipeWire), with 60s cooldown.
+                const now = Date.now();
+                if (!root.wpRestartedForConn[addr] && now - root.lastWpRestartMs > 60000) {
+                    root.markWpRestarted(addr);
+                    root.lastWpRestartMs = now;
+                    audioFixProc.command = ["systemctl", "--user", "restart", "wireplumber"];
+                    audioFixProc.running = true;
+                }
+                root.markAudioChecked(addr);
+                root.setAudioCheckEntry(addr, null);
+            }
+        }
+    }
+
+    property Process audioFixProc: Process {
+        stdout: StdioCollector {}
+        stderr: StdioCollector {}
+    }
+
+    readonly property string audioReadyKey: {
+        const parts = [];
+        for (const d of root.allDevices)
+            if (d && d.address && root.isDeviceReadyForAudioCheck(d))
+                parts.push(String(d.address));
+        parts.sort();
+        return parts.join(",");
+    }
+
+    onAudioReadyKeyChanged: root.syncAudioChecks()
 
     onPoweredChanged: {
         if (!root.poweredPrimed) {
